@@ -2712,7 +2712,8 @@ function puzzleCard(C) {
   }
   // terminé : verdict + explication
   const [rt, rc] = RES_TXT[C.res];
-  h += '<p class="verdict ' + rc + '"><b>' + rt + '.</b> ' + (C.alt ? 'Ton coup ' + esc(C.last.san) + ' est aussi bon que la solution de Stockfish.' : C.res === 'fail' ? 'Voici la solution.' : 'C\'est la solution de Stockfish.') + '</p>';
+  const solTxt = lineTxt(C.outs.slice(0, Math.max(1, C.need * 2 - 1)).map(m => m.san), C.k, startTurn);
+  h += '<p class="verdict ' + rc + '"><b>' + rt + '.</b> ' + (C.alt ? 'Ton coup ' + esc(C.last.san) + ' est aussi bon que la solution de Stockfish : <b style="color:var(--best)">' + esc(solTxt) + '</b>.' : C.res === 'fail' ? 'Solution de Stockfish : <b style="color:var(--best)">' + esc(solTxt) + '</b>.' : 'C\'est la solution de Stockfish : <b style="color:var(--best)">' + esc(solTxt) + '</b>.') + '</p>';
   let D = { kind: x.kind };
   try { D = errDetail(g, C.ins, C.k); } catch (e) { /* garde le type stocké */ }
   const line = g.an.e[C.k].p || [];
