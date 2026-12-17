@@ -6,6 +6,7 @@
 <title>Coach d'échecs Stockfish</title>
 <meta name="claude:search" content="Outil d'analyse de parties d'échecs : on colle une partie au format PGN, le moteur Stockfish l'analyse dans le navigateur et l'outil repère gaffes, erreurs et mauvaises habitudes avec des conseils. Les parties sont rangées par cadence (bullet, blitz, rapide, daily) avec échiquier, courbe d'évaluation et liste de coups. Proche d'un rapport de partie à la chess.com ou lichess.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%233a2618%22/%3E%3Ctext x=%2232%22 y=%2248%22 font-size=%2244%22 text-anchor=%22middle%22 fill=%22%23f5ece2%22%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<script>(function(){try{var m=null;try{m=localStorage.getItem('coach-echecs-zoom');}catch(e){}var a=Math.min(innerWidth/1600,innerHeight/820);var z=m&&m!=='auto'&&isFinite(+m)?+m:Math.max(1,Math.min(1.8,a));document.documentElement.style.setProperty('--z',String(Math.round(z*100)/100));}catch(e){}})();</script>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,6 +17,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0}
+body>header,body>#banners,body>#cadbar,body>main,body>footer{zoom:var(--z,1)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;margin:0;font-weight:800}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
@@ -40,6 +42,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 .chip.ok::before,.chip.warn::before,.chip.off::before{content:"";width:8px;height:8px;border-radius:50%;background:#6fd08f}
 .chip.warn::before{background:#f0b33a}.chip.off::before{background:#8c7a6c}
 .top .btn{background:transparent;color:var(--cream);border-color:#6b4c37;min-height:36px}
+.zoomctl{display:flex;gap:4px}.sndbtn.small{font-size:13px}
 .sndbtn{min-height:36px;min-width:42px;border-radius:8px;border:1px solid #6b4c37;background:transparent;color:var(--cream);font-size:18px;line-height:1}
 @media(max-width:700px){.top{position:static}.tabs button{padding:0 10px}}
 .prog{display:flex;align-items:center;gap:8px}.prog i{display:block;width:90px;height:6px;border-radius:3px;background:#5c4332;overflow:hidden}.prog i b{display:block;height:100%;background:#ffd27a;width:0}
@@ -53,6 +56,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
     <button role="tab" id="t-import" aria-selected="false" data-view="import">Importer &amp; sauvegarde</button>
   </nav>
   <div class="status" id="status"><span class="chip off">Chargement…</span></div>
+  <div class="zoomctl" role="group" aria-label="Taille de l'affichage"><button class="sndbtn" id="zoomOut" aria-label="Réduire la taille">A−</button><button class="sndbtn" id="zoomIn" aria-label="Agrandir">A+</button><button class="sndbtn small hide" id="zoomAuto" title="Revenir à la taille automatique">auto</button></div>
   <button class="sndbtn" id="sndBtn" aria-pressed="true" aria-label="Sons" title="Sons">🔊</button>
   <claude-share></claude-share>
 </header>
@@ -73,7 +77,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 <style>
 #v-games{display:grid;grid-template-columns:300px minmax(0,1fr)}
 @media(max-width:960px){#v-games{grid-template-columns:minmax(0,1fr)}}
-.side{border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 120px);overflow:auto;position:sticky;top:112px}
+.side{border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh / var(--z,1) - 120px);overflow:auto;position:sticky;top:112px}
 @media(max-width:960px){.side{position:static;max-height:340px;border-right:0;border-bottom:1px solid var(--line);order:2}}
 .side input{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;width:100%}
 .glist{display:flex;flex-direction:column;gap:4px}
@@ -100,7 +104,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
   .stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
   @media(max-width:1180px){.stage{grid-template-columns:minmax(0,1fr)}}
   .bcol{display:grid;grid-template-columns:22px auto;gap:8px;align-items:stretch;justify-content:start}
-  .board{width:max(260px,min(560px,calc(100vw - 72px),calc(100vh - 300px)));aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);position:relative;border-radius:6px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.18);container-type:inline-size;user-select:none}
+  .board{width:max(260px,min(560px,calc(100vw / var(--z,1) - 72px),calc(100vh / var(--z,1) - 320px)));aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);position:relative;border-radius:6px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.18);container-type:inline-size;user-select:none}
   .sq{position:relative;display:grid;place-items:center}.sq.l{background:var(--sq-l)}.sq.d{background:var(--sq-d)}
   .sq.hl::before{content:"";position:absolute;inset:0;background:rgba(255,205,40,.42)}
   .sq.ck::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(230,30,30,.75),rgba(230,30,30,0) 70%)}
@@ -194,7 +198,7 @@ td.num,th.num{text-align:right}
 #v-train{padding:20px 20px 40px;display:grid;gap:22px;max-width:1240px;margin:0 auto}
 .tstage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start}
 @media(max-width:1000px){.tstage{grid-template-columns:minmax(0,1fr)}}
-.tstage .board{width:max(260px,min(600px,calc(100vw - 48px),calc(100vh - 190px)))}
+.tstage .board{width:max(260px,min(620px,calc(100vw / var(--z,1) - 48px),calc(100vh / var(--z,1) - 215px)))}
 .tlegend{margin:6px 0 0}
 .tcard h3{font-size:16px;margin-top:6px}
 .sq.mk::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 4px #2f6bff;background:rgba(47,107,255,.18)}
@@ -205,12 +209,14 @@ td.num,th.num{text-align:right}
 .drills{display:grid;gap:10px}
 .drill{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:4px;font-size:15px}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
-.done-box{border-color:var(--best)}
+.done-box{border-color:var(--best)}.done-box p{margin:0}
 .subk{display:grid;gap:4px;font-size:14px}.subk div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
 .prio .subk{color:#f3e4d2}
 .prio .btn,.hitem .btn.trainbtn{justify-self:start}
 .prio .trainbtn{background:#ffd27a;color:#3a2618;border-color:#ffd27a}
 .lastg{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline}
+.mypos td.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.mypos .btn.sm{min-height:32px;padding:0 10px;font-size:13px}
+.okc{color:var(--best);font-weight:600}.warnc{color:var(--inacc);font-weight:600}
 </style>
 <section id="v-train" class="hide" aria-label="Entraînement"></section>
 
@@ -1334,7 +1340,7 @@ function cleanTr(x) {
   const o = {};
   let n = 0;
   for (const [k, v] of Object.entries(x)) {
-    if (!/^\d{1,3}$/.test(k) || !Array.isArray(v) || v.length !== 4 || !v.every(z => typeof z === 'number' && isFinite(z) && z >= 0)) continue;
+    if (!/^\d{1,3}$/.test(k) || !Array.isArray(v) || v.length < 4 || v.length > 9 || !v.every(z => typeof z === 'number' && isFinite(z) && z >= 0)) continue;
     o[k] = v.map(Number); if (++n >= 200) break;
   }
   return n ? o : null;
@@ -2217,6 +2223,22 @@ function moveSound(m) {
   return 'move';
 }
 function sfxMove(m, delay) { sfx(moveSound(m), delay); }
+// ---------------- Taille de l'affichage : automatique selon l'écran, ou réglée avec A− / A+ (gardée sur cet appareil)
+function zoomPref() { try { return localStorage.getItem('coach-echecs-zoom') || 'auto'; } catch (e) { return state.zoomPref || 'auto'; } }
+function autoZoom() { return Math.max(1, Math.min(1.8, Math.min(innerWidth / 1600, innerHeight / 820))); }
+function curZoom() { const m = zoomPref(); return m !== 'auto' && isFinite(+m) ? +m : autoZoom(); }
+function applyZoom() {
+  const z = Math.round(curZoom() * 100) / 100;
+  document.documentElement.style.setProperty('--z', String(z));
+  const manual = zoomPref() !== 'auto';
+  const t = 'Taille : ' + Math.round(z * 100) + ' %' + (manual ? '' : ' (automatique)');
+  for (const id of ['zoomIn', 'zoomOut']) { const b = $(id); if (b) b.title = t; }
+  const a = $('zoomAuto'); if (a) a.classList.toggle('hide', !manual);
+  if (graphRef) drawGraph();
+}
+function setZoom(v) { state.zoomPref = v; try { localStorage.setItem('coach-echecs-zoom', String(v)); } catch (e) { /* stockage indisponible : réglage pour cette visite */ } applyZoom(); }
+let zoomTimer = null;
+addEventListener('resize', () => { clearTimeout(zoomTimer); zoomTimer = setTimeout(() => { if (zoomPref() === 'auto') applyZoom(); }, 150); });
 function renderSnd() {
   const b = $('sndBtn'); if (!b) return;
   const on = !!state.settings.sound;
@@ -2386,7 +2408,7 @@ function wireBoardCtl(ctl) {
       const gh = document.createElement('span');
       gh.className = (drag.pcEl ? drag.pcEl.className : 'pc') + ' ghost';
       gh.textContent = drag.pcEl ? drag.pcEl.textContent : '';
-      gh.style.fontSize = (board.clientWidth * 0.106) + 'px';
+      gh.style.fontSize = (board.getBoundingClientRect().width * 0.106) + 'px';
       document.body.appendChild(gh);
       drag.ghost = gh;
       if (drag.pcEl) drag.pcEl.style.opacity = '0.25';
@@ -2652,7 +2674,7 @@ const TRAIN_GROUPS = [
   ['tactic', 'Tactiques', x => TACTIC_THEMES.includes(x.theme) && x.theme !== 'mate'],
   ['mate', 'Mats', x => x.kind === 'mateAllowed' || x.kind === 'mateMissed'],
   ['opening', 'Ouvertures', x => x.k < 24],
-  ['review', 'À revoir', x => !!(x.st && x.st[0] > 0 && x.st[1] <= Date.now())],
+  ['review', 'À revoir', x => !!(tried(x.st) && x.st[0] > 0 && x.st[1] <= Date.now())],
 ];
 const SR_DAYS = [0, 1, 3, 7, 16, 35, 90];
 const T = { group: 'all', series: null, i: 0, cur: null, results: [] };
@@ -2667,7 +2689,8 @@ function trainPool(games) {
     if (!f || !f.pz || !g.an) continue;
     const rec = Math.pow(0.5, Math.max(0, newest - f.ts) / (HALF_LIFE_DAYS * 86400000));
     for (const x of f.pz) {
-      const it = { gid: g.id, k: x[0], kind: x[1], theme: x[2], need: x[3], sev: x[4], t: x[5], ts: f.ts, st: g.tr && g.tr[x[0]] };
+      const it = { gid: g.id, k: x[0], kind: x[1], theme: x[2], need: x[3], sev: x[4], t: x[5], ts: f.ts, st: g.tr && g.tr[x[0]] ? normSt(g.tr[x[0]]) : null };
+      if (isOut(it.st)) continue;
       it.w = rec * (it.sev === 2 ? 1 : 0.7) * (it.theme === 'pos' ? 0.45 : 1);
       P.push(it);
     }
@@ -2676,8 +2699,8 @@ function trainPool(games) {
 }
 function buildSeries(P, n) {
   const now = Date.now();
-  const due = P.filter(x => x.st && x.st[0] > 0 && x.st[1] <= now).sort((a, b) => a.st[1] - b.st[1]);
-  const fresh = P.filter(x => !x.st).sort((a, b) => b.w - a.w);
+  const due = P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= now).sort((a, b) => a.st[1] - b.st[1]);
+  const fresh = P.filter(x => !tried(x.st)).sort((a, b) => b.w - a.w);
   const out = [], per = new Map();
   for (const x of [...due, ...fresh]) {
     if (out.length >= n) break;
@@ -2777,21 +2800,39 @@ function finishPuzzle(ok) {
   C.res = ok ? (C.tries === 0 && C.hint === 0 ? 'clean' : 'helped') : 'fail';
   T.results.push({ x: C.x, res: C.res });
   if (ok) sfx('correct', 0.18);
-  recordTrain(C.x, C.res);
+  recordTrain(C.x, C.res, C.tries);
   if (C.res === 'fail' && T.series && !C.x.requeued && T.series.length < 30) T.series.push({ ...C.x, requeued: true });
   renderTrain();
 }
-function recordTrain(x, res) {
+// Suivi d'une position : [boîte, échéance, essais, réussis du 1er coup, réussis avec aide, ratés, mauvais coups, dernier essai, retirée]
+function normSt(v) {
+  if (!Array.isArray(v)) return [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const st = v.slice(0, 9).map(Number);
+  if (st.length === 4) st.push(0, Math.max(0, st[2] - st[3]), 0, 0);
+  while (st.length < 9) st.push(0);
+  return st;
+}
+const isOut = st => !!(st && st[8]);
+const tried = st => !!(st && st[2] > 0);
+function saveTr(g) { g.upd = Date.now(); state.games.touch(g.id); pushGame(g); saveLocal(); scheduleFile(); }
+function recordTrain(x, res, wrongs) {
   const g = state.games.get(x.gid); if (!g) return;
   const now = Date.now(), DAY = 86400000;
   const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
-  const st = Array.isArray(tr[x.k]) ? tr[x.k].slice() : [0, 0, 0, 0];
-  st[2]++;
+  const st = normSt(tr[x.k]);
+  st[2]++; st[6] += wrongs || 0; st[7] = now;
   if (res === 'clean') { st[3]++; st[0] = Math.min(SR_DAYS.length - 1, st[0] + 1); st[1] = now + SR_DAYS[st[0]] * DAY; }
-  else if (res === 'helped') { st[0] = Math.max(1, st[0]); st[1] = now + DAY; }
-  else { st[0] = 1; st[1] = now + DAY; }
+  else if (res === 'helped') { st[4]++; st[0] = Math.max(1, st[0]); st[1] = now + DAY; }
+  else { st[5]++; st[0] = 1; st[1] = now + DAY; }
   tr[x.k] = st; x.st = st;
-  g.upd = now; state.games.touch(g.id); pushGame(g); saveLocal(); scheduleFile();
+  saveTr(g);
+}
+function setTrPos(gid, k, fn) {
+  const g = state.games.get(gid); if (!g) return;
+  const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
+  const st = fn(normSt(tr[k]));
+  if (st) tr[k] = st; else delete tr[k];
+  saveTr(g);
 }
 function renderTrainBoard() {
   const C = T.cur, el = $('tboard'); if (!el || !C) return;
@@ -2812,6 +2853,8 @@ function puzzleCard(C) {
   const n = T.series ? T.series.length : 1;
   let h = '<h2>Exercice ' + (T.i + 1) + ' / ' + n + ' <span class="badge ' + (x.sev === 2 ? 'blunder' : 'mistake') + '">' + (x.sev === 2 ? 'Gaffe dans ta partie' : 'Erreur dans ta partie') + '</span></h2>';
   h += '<p class="small mute">' + esc(ctx) + ' · coup ' + esc(plyLabel(C.k, startTurn).replace(/[.…]$/, '')) + '</p>';
+  const stNow = g.tr && g.tr[C.k] ? normSt(g.tr[C.k]) : null;
+  if (tried(stNow) && C.status !== 'done' && C.status !== 'replay') h += '<p class="small mute">Déjà travaillée : ' + esc(stLine(stNow)) + '.</p>';
   if (C.status !== 'done' && C.status !== 'replay') {
     const prev = C.ins.mv[C.k - 1];
     if (C.step === 0) h += '<p>' + (prev ? 'L\'adversaire vient de jouer <b>' + esc(prev.san) + '</b>. ' : '') + 'Les ' + (C.me === 'w' ? 'blancs' : 'noirs') + ' jouent : <b>trouve le meilleur coup</b>' + (C.need > 1 ? ' (' + C.need + ' coups à trouver)' : '') + '.</p>';
@@ -2843,7 +2886,8 @@ function puzzleCard(C) {
   const q = KIND_Q[D.kind] || 0;
   h += '<h3>À retenir</h3><p>' + esc(RULE[D.kind] || RULE.positional) + '</p><p class="small">' + esc(cadTip(tc.cat, D.kind)) + '</p>';
   if (q) h += '<p class="small mute">La question qui t\'aurait évité l\'erreur : n°' + q + ', « ' + esc(QUESTIONS[q - 1]) + ' »</p>';
-  h += '</div><div class="row"><button class="btn sm pri" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button>' + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + '<button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
+  if (tried(stNow)) h += '<p class="small">Ton suivi sur cette position : ' + esc(stLine(stNow)) + '. ' + esc(stStatus(stNow)[0]) + '.</p>';
+  h += '</div><div class="row"><button class="btn sm pri" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button>' + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + '<button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (isOut(stNow) ? '<span class="small mute">Retirée de l\'entraînement.</span>' : '<button class="btn sm" data-tr="exclude" title="Elle ne reviendra plus dans les séries">Retirer cette position</button>') + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
   return h;
 }
 function renderTrain() {
@@ -2864,10 +2908,10 @@ function renderTrain() {
   if (!ensureFacts(el, games, 'train', head, renderTrain)) return;
   const P = trainPool(games);
   const now = Date.now();
-  const due = P.filter(x => x.st && x.st[0] > 0 && x.st[1] <= now).length;
-  const mastered = P.filter(x => x.st && x.st[0] >= 3).length;
-  const tried = P.filter(x => x.st && x.st[2] > 0);
-  const okFirst = tried.reduce((a, x) => a + x.st[3], 0), att = tried.reduce((a, x) => a + x.st[2], 0);
+  const due = P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= now).length;
+  const mastered = P.filter(x => tried(x.st) && x.st[0] >= 3).length;
+  const worked = P.filter(x => tried(x.st));
+  const okFirst = worked.reduce((a, x) => a + x.st[3], 0), att = worked.reduce((a, x) => a + x.st[2], 0);
   let h = '';
   if (T.done && T.results.length) {
     const c = { clean: 0, helped: 0, fail: 0 };
@@ -2878,21 +2922,59 @@ function renderTrain() {
     h += '<div class="box done-box"><h2>Série terminée</h2><p><b>' + c.clean + '</b> du premier coup · <b>' + c.helped + '</b> avec aide · <b>' + c.fail + '</b> à revoir</p>' + (mk.length ? '<p class="small">Ce qui t\'a posé problème : ' + esc(mk.map(([k, n]) => k.toLowerCase() + (n > 1 ? ' (' + n + ')' : '')).join(', ')) + '. Ces positions reviendront dans les prochains jours.</p>' : '<p class="small">Parfait. Ces positions reviendront plus tard pour vérifier que c\'est acquis.</p>') + '</div>';
   }
   h += '<div class="hhead"><h1>Entraînement sur tes parties</h1><p>Des positions de tes propres parties où tu t\'es trompé. Trouve le bon coup, puis lis ce qui s\'est passé et ce qu\'il faut retenir. Une position ratée revient le lendemain, puis de plus en plus espacée quand tu la réussis : c\'est ce qui la fait rentrer en mémoire.' + (nBots ? ' Parties contre des bots exclues.' : '') + ' Le filtre de cadence en haut s\'applique aussi ici.</p></div>';
-  h += '<div class="kpis"><div class="kpi"><b>' + P.length + '</b><span>Positions tirées de tes parties</span></div><div class="kpi"><b>' + due + '</b><span>À revoir aujourd\'hui</span></div><div class="kpi"><b>' + mastered + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div><div class="kpi"><b>' + (att ? pct(okFirst, att) + ' %' : '–') + '</b><span>Réussite du premier coup</span></div></div>';
+  h += '<div class="kpis"><div class="kpi"><b>' + P.length + '</b><span>Positions tirées de tes parties</span></div><div class="kpi"><b>' + worked.length + '</b><span>Déjà travaillées</span></div><div class="kpi"><b>' + due + '</b><span>À revoir aujourd\'hui</span></div><div class="kpi"><b>' + mastered + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div><div class="kpi"><b>' + (att ? pct(okFirst, att) + ' %' : '–') + '</b><span>Réussite du premier coup</span></div></div>';
   h += '<div class="box"><h2>Choisis un thème</h2><div class="row" role="group" aria-label="Thème">' + TRAIN_GROUPS.map(([id, lbl, fn]) => { const nn = P.filter(fn).length; return '<button class="cad" data-tgroup="' + id + '" aria-pressed="' + (T.group === id) + '"' + (nn ? '' : ' disabled') + '>' + lbl + '<span>' + nn + '</span></button>'; }).join('') + '</div>';
   const grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0];
   const avail = P.filter(grp[2]);
   h += '<div class="row"><button class="btn pri" data-tr="start"' + (avail.length ? '' : ' disabled') + '>Commencer une série de ' + Math.min(10, avail.length || 10) + '</button><span class="small mute">Les positions à revoir passent en premier, puis les plus récentes et les plus coûteuses.</span></div></div>';
+  const mine = myPositions(games), nOut = mine.filter(x => isOut(x.st)).length, nIn = mine.length - nOut;
+  if (mine.length) h += '<div class="box"><h2>Mes positions</h2><div class="row" role="group" aria-label="Positions"><button class="cad" data-mypos="in" aria-pressed="' + (T.myMode !== 'out') + '">Travaillées<span>' + nIn + '</span></button><button class="cad" data-mypos="out" aria-pressed="' + (T.myMode === 'out') + '">Retirées<span>' + nOut + '</span></button></div>' + myPosHtml(mine, T.myMode === 'out' ? 'out' : 'in') + '<p class="small mute">Taux d\'erreur : part des essais qui n\'ont pas été réussis du premier coup (aide, mauvais coup ou solution). Une position retirée ne revient plus dans les séries.</p></div>';
   const drills = openingDrills(games).slice(0, 6);
   if (drills.length) h += '<div class="box"><h2>Ouvertures : les positions où tu te trompes souvent</h2><p class="small mute">Même position, même camp, et une imprécision ou une erreur dans au moins 2 parties.</p><div class="drills">' + drills.map(d => drillHtml(d, true)).join('') + '</div>' + (drills.length > 1 ? '<div><button class="btn sm" data-tr="drills">S\'entraîner sur ces ' + drills.length + ' positions</button></div>' : '') + '</div>';
   h += '<p class="note">Comment c\'est vérifié : la position et la bonne suite viennent de l\'analyse Stockfish de ta partie. Si tu joues un autre coup, Stockfish l\'évalue : il est accepté s\'il est presque aussi bon que la solution (quelques % de chances de gain d\'écart au plus). Les explications sont déduites de la suite de Stockfish et vérifiées sur l\'échiquier.</p>';
   el.innerHTML = h;
   T.lastDrills = drills; T.lastPool = P;
 }
-function drillItem(d) {
-  const f = getFacts(d.g);
-  const pz = f && f.pz ? f.pz.find(x => x[0] === d.k) : null;
-  return { gid: d.g.id, k: d.k, kind: pz ? pz[1] : 'positional', theme: pz ? pz[2] : 'pos', need: pz ? pz[3] : 1, sev: pz ? pz[4] : 1, t: -1, ts: f ? f.ts : 0, st: d.g.tr && d.g.tr[d.k], drill: { n: d.n, reach: d.reach, played: d.played } };
+function posItem(g, k) {
+  const f = getFacts(g);
+  const pz = f && f.pz ? f.pz.find(x => x[0] === k) : null;
+  return { gid: g.id, k, kind: pz ? pz[1] : 'positional', theme: pz ? pz[2] : 'pos', need: pz ? pz[3] : 1, sev: pz ? pz[4] : 1, t: -1, ts: f ? f.ts : 0, st: g.tr && g.tr[k] ? normSt(g.tr[k]) : null };
+}
+function drillItem(d) { return { ...posItem(d.g, d.k), drill: { n: d.n, reach: d.reach, played: d.played } }; }
+// Positions déjà travaillées (ou retirées), avec leur suivi.
+function myPositions(games) {
+  const out = [];
+  for (const g of games) {
+    if (!g.tr || typeof g.tr !== 'object') continue;
+    for (const k of Object.keys(g.tr)) {
+      const st = normSt(g.tr[k]);
+      if (!tried(st) && !isOut(st)) continue;
+      out.push({ ...posItem(g, +k), st, g });
+    }
+  }
+  return out.sort((a, b) => (b.st[7] || 0) - (a.st[7] || 0));
+}
+function stStatus(st) {
+  if (isOut(st)) return ['Retirée', 'mute'];
+  if (!tried(st)) return ['Pas encore travaillée', 'mute'];
+  if (st[0] >= 3) return ['Maîtrisée', 'okc'];
+  if (st[1] <= Date.now()) return ['À revoir aujourd\'hui', 'warnc'];
+  return ['À revoir le ' + new Date(st[1]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }), ''];
+}
+function stLine(st) {
+  if (!tried(st)) return '';
+  const err = st[2] - st[3];
+  return st[2] + ' ' + pl(st[2], 'essai') + ' · ' + st[3] + ' ' + pl(st[3], 'réussi') + ' du premier coup · taux d\'erreur ' + pct(err, st[2]) + ' % · ' + st[6] + ' ' + pl(st[6], 'mauvais coup', 'mauvais coups') + ' joué' + (st[6] > 1 ? 's' : '');
+}
+function myPosHtml(list, mode) {
+  const rows = list.filter(x => (mode === 'out') === isOut(x.st));
+  if (!rows.length) return '<p class="small mute">' + (mode === 'out' ? 'Aucune position retirée.' : 'Aucune position travaillée pour l\'instant : lance une série.') + '</p>';
+  const startTurnOf = g => (g.start ? g.start.split(' ')[1] : 'w');
+  return '<table class="stack mypos"><thead><tr><th>Position</th><th>Cause</th><th class="num">Essais</th><th class="num">1er coup</th><th class="num">Taux d\'erreur</th><th class="num">Mauvais coups</th><th>État</th><th></th></tr></thead><tbody>' + rows.slice(0, 60).map(x => {
+    const g = x.g, opp = g.me === 'w' ? g.h.Black : g.h.White, tc = cadOf(g), st = x.st, [stt, stc] = stStatus(st), id = esc(g.id + ':' + x.k);
+    const acts = isOut(st) ? '<button class="btn sm" data-tpos="' + id + '" data-tact="incl">Réintégrer</button>' : '<button class="btn sm" data-tpos="' + id + '" data-tact="one">S\'entraîner</button><button class="btn sm" data-tpos="' + id + '" data-tact="excl">Retirer</button>';
+    return '<tr><td data-l="Position">' + esc((dateFr(g) ? dateFr(g).slice(0, 5) + ' · ' : '') + 'contre ' + (opp || '?') + ' · ' + CAT_NAME[tc.cat] + ' ' + tc.label + ' · coup ' + plyLabel(x.k, startTurnOf(g)).replace(/[.…]$/, '')) + '</td><td data-l="Cause">' + esc(KIND_NAME[x.kind] || '') + '</td><td class="num" data-l="Essais">' + st[2] + '</td><td class="num" data-l="1er coup">' + st[3] + '</td><td class="num" data-l="Taux d\'erreur">' + (st[2] ? pct(st[2] - st[3], st[2]) + ' %' : '–') + '</td><td class="num" data-l="Mauvais coups">' + st[6] + '</td><td data-l="État"><span class="' + stc + '">' + esc(stt) + '</span></td><td class="acts">' + acts + (tried(st) ? '<button class="btn sm" data-tpos="' + id + '" data-tact="reset" title="Efface le suivi de cette position">Remettre à zéro</button>' : '') + '</td></tr>';
+  }).join('') + '</tbody></table>' + (rows.length > 60 ? '<p class="small mute">Les 60 plus récentes sont affichées (' + rows.length + ' au total).</p>' : '');
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button');
@@ -2901,6 +2983,18 @@ document.addEventListener('click', ev => {
   if (t.dataset.drill) {
     const d = (T.lastDrills || []).find(x => x.h === t.dataset.drill) || openingDrills(scopeGames().games).find(x => x.h === t.dataset.drill);
     if (d) { if (state.view !== 'train') setView('train'); T.done = false; startSeries([drillItem(d)]); }
+    return;
+  }
+  if (t.dataset.mypos) { T.myMode = t.dataset.mypos; renderTrain(); return; }
+  if (t.dataset.tpos) {
+    const [gid, kk] = t.dataset.tpos.split(':'), k = +kk, g = state.games.get(gid);
+    if (!g) return;
+    const act = t.dataset.tact;
+    if (act === 'one') { T.done = false; startSeries([posItem(g, k)]); return; }
+    if (act === 'excl') setTrPos(gid, k, st => { st[8] = 1; return st; });
+    else if (act === 'incl') setTrPos(gid, k, st => { st[8] = 0; return tried(st) ? st : null; });
+    else if (act === 'reset') setTrPos(gid, k, st => (isOut(st) ? [0, 0, 0, 0, 0, 0, 0, 0, 1] : null));
+    renderTrain();
     return;
   }
   if (t.dataset.trainGroup) { T.group = t.dataset.trainGroup; T.cur = null; T.done = false; setView('train'); return; }
@@ -2912,6 +3006,7 @@ document.addEventListener('click', ev => {
   else if (a === 'solution') trainSolution();
   else if (a === 'retry') trainRetry();
   else if (a === 'replay') trainReplay();
+  else if (a === 'exclude') { const C = T.cur; if (C) { setTrPos(C.x.gid, C.k, st => { st[8] = 1; return st; }); if (T.series) T.series = T.series.filter((y, i) => i <= T.i || !(y.gid === C.x.gid && y.k === C.k)); renderTrain(); } }
   else if (a === 'skip' || a === 'next') nextPuzzle();
   else if (a === 'quit') { T.cur = null; T.series = null; T.done = T.results.length > 0; renderTrain(); }
 });
@@ -2995,6 +3090,8 @@ document.addEventListener('click', async ev => {
   if (t.classList.contains('lm') && t.dataset.line != null) { playLine(+t.dataset.line, +t.dataset.i); return; }
   if (t.classList.contains('lm') && t.dataset.vi != null) { if (state.var) { state.var.idx = +t.dataset.vi; state.sel = null; renderPly(); } return; }
   if (t.id === 'stopAn') { stopAnalysis(); return; }
+  if (t.id === 'zoomIn' || t.id === 'zoomOut') { const z = curZoom() * (t.id === 'zoomIn' ? 1.1 : 1 / 1.1); setZoom(Math.round(Math.max(0.7, Math.min(2.5, z)) * 100) / 100); return; }
+  if (t.id === 'zoomAuto') { setZoom('auto'); return; }
   if (t.id === 'sndBtn') { state.settings.sound = !state.settings.sound; pushSettings(); renderSnd(); if (state.settings.sound) sfx('move'); return; }
   if (t.id === 'instApp' || t.dataset.act === 'install') { try { state.install = await state.desk.install.request(); } catch (e) { /* refus */ } renderStatus(); renderLayers(); return; }
   if (t.id === 'openApp') { try { await state.desk.install.open(); } catch (e) { /* ignore */ } return; }
@@ -3072,6 +3169,7 @@ $('fileIn').addEventListener('change', async e => {
 addEventListener('claude:export', e => { try { e.detail.setRows('#glist', filteredGames(true).map(g => ({ Date: dateFr(g), Blancs: g.h.White || '', Noirs: g.h.Black || '', Résultat: g.h.Result || '', Cadence: cadOf(g).label, Ouverture: openingOf(g).name, 'Ma précision': g.an && g.an.sum && g.me ? String(g.me === 'w' ? g.an.sum.aw : g.an.sum.ab) : '', Lien: String(g.h.Link || '').startsWith('https://') ? g.h.Link : '' }))); } catch (er) { /* ignore */ } });
 
 // ---------------- Démarrage
+applyZoom();
 renderAll();
 await loadLocal();
 applyNames(false);
