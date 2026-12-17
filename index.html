@@ -196,8 +196,15 @@ td.num,th.num{text-align:right}
 
 <style>
 #v-train{padding:20px 20px 40px;display:grid;gap:22px;max-width:1240px;margin:0 auto}
-.tstage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start}
-@media(max-width:1000px){.tstage{grid-template-columns:minmax(0,1fr)}}
+#v-train.wide{max-width:1680px}
+#v-train{container-type:inline-size}
+.tstage{display:grid;grid-template-columns:minmax(250px,330px) auto minmax(320px,1fr);gap:20px;align-items:start}
+.tside{display:grid;gap:12px;align-content:start}
+.tbcol{display:grid;grid-template-columns:22px auto;gap:8px;align-items:start}
+.tnav{margin-top:0}.tnav .btn{min-width:44px;justify-content:center}
+.lm.exm{font-style:italic}
+@container (max-width:1320px){.tstage{grid-template-columns:auto minmax(0,1fr)}.tbcol{grid-column:1;grid-row:1 / span 2}.tside{grid-column:2;grid-row:2}}
+@container (max-width:960px){.tstage{grid-template-columns:minmax(0,1fr)}.tbcol,.tside{grid-column:1;grid-row:auto}.tside{order:3}}
 .tstage .board{width:max(260px,min(620px,calc(100vw / var(--z,1) - 48px),calc(100vh / var(--z,1) - 215px)))}
 .tlegend{margin:6px 0 0}
 .tcard h3{font-size:16px;margin-top:6px}
@@ -2679,7 +2686,7 @@ const TRAIN_GROUPS = [
 const SR_DAYS = [0, 1, 3, 7, 16, 35, 90];
 const T = { group: 'all', series: null, i: 0, cur: null, results: [] };
 if (/[?&]coachtest\b/.test(location.search)) window.__coach = { T, SFX, noiseOf };
-const trainCtl = { el: () => $('tboard'), fen: () => (T.cur ? T.cur.fen : '8/8/8/8/8/8/8/8 w - - 0 1'), sel: null, canMove: () => !!(T.cur && T.cur.status === 'play'), onMove: (m, dragged) => trainMove(m, dragged), redraw: () => renderTrainBoard() };
+const trainCtl = { el: () => $('tboard'), fen: () => (T.cur ? T.cur.fen : '8/8/8/8/8/8/8/8 w - - 0 1'), sel: null, canMove: () => !!(T.cur && (T.cur.status === 'play' || T.cur.status === 'done')), onMove: (m, dragged) => (T.cur && T.cur.status === 'done' ? trainExplore(m, dragged) : trainMove(m, dragged)), redraw: () => renderTrainBoard() };
 function trainPool(games) {
   const P = [];
   let newest = 0;
@@ -2721,7 +2728,8 @@ function startPuzzle(x) {
   if (!ins || !g.an.e[x.k] || !g.an.e[x.k].p) { nextPuzzle(); return; }
   const fen = ins.pos[x.k].fen;
   const outs = playSans(fen, g.an.e[x.k].p, 8);
-  T.cur = { x, g, ins, k: x.k, me: ins.pos[x.k].turn, outs, need: Math.max(1, Math.min(x.need, Math.ceil(outs.length / 2))), step: 0, fen, last: ins.mv[x.k - 1] || null, hint: 0, status: 'play', tries: 0, wrong: null, note: '', res: null, alt: false, base: { fen, last: ins.mv[x.k - 1] || null }, start: { fen, last: ins.mv[x.k - 1] || null }, anim: null, showArrow: false };
+  T.cur = { x, g, ins, k: x.k, me: ins.pos[x.k].turn, outs, need: Math.max(1, Math.min(x.need, Math.ceil(outs.length / 2))), step: 0, fen, last: ins.mv[x.k - 1] || null, hint: 0, status: 'play', tries: 0, wrong: null, note: '', res: null, alt: false, base: { fen, last: ins.mv[x.k - 1] || null }, start: { fen, last: ins.mv[x.k - 1] || null }, anim: null, showArrow: false, played: [], hist: null, hi: 0 };
+  tLive = null;
   trainCtl.sel = null;
   renderTrain();
 }
@@ -2737,14 +2745,14 @@ async function trainMove(m, dragged) {
   sfxMove(m);
   const exp = C.outs[C.step];
   if (exp && m.from === exp.from && m.to === exp.to && (m.promotion || '') === (exp.promotion || '')) {
-    C.fen = m.after; C.last = m; C.step++; C.wrong = null;
+    C.fen = m.after; C.last = m; C.step++; C.wrong = null; C.played.push(m);
     const mine = (C.step + 1) / 2;
     if (mine >= C.need || C.step >= C.outs.length || m.san.endsWith('#')) { finishPuzzle(true); return; }
     C.status = 'reply'; C.note = 'Bien vu ! L\'adversaire répond…';
     renderTrain();
     setTimeout(() => {
       if (T.cur !== C) return;
-      const r = C.outs[C.step]; C.fen = r.after; C.last = r; C.step++; C.anim = r;
+      const r = C.outs[C.step]; C.fen = r.after; C.last = r; C.step++; C.anim = r; C.played.push(r);
       C.base = { fen: C.fen, last: r };
       C.status = 'play'; C.note = 'L\'adversaire a joué ' + r.san + '. À toi : trouve la suite.';
       sfxMove(r);
@@ -2760,7 +2768,7 @@ async function trainMove(m, dragged) {
   if (T.cur !== C) return;
   const ref = C.g.an.e[C.k], s = C.me === 'w' ? 1 : -1;
   const thr = TACTIC_THEMES.includes(C.x.theme) ? 0.05 : 0.08;
-  if (e && (s * wcOf(ref) - s * wcOf(e) < thr || (mateFor(ref, C.me) && mateFor(e, C.me)))) { C.alt = true; finishPuzzle(true); return; }
+  if (e && (s * wcOf(ref) - s * wcOf(e) < thr || (mateFor(ref, C.me) && mateFor(e, C.me)))) { C.alt = true; C.played.push(m); finishPuzzle(true); return; }
   C.status = 'wrong'; C.tries++; C.wrong = { san: m.san, e };
   sfx('wrong');
   renderTrain();
@@ -2775,7 +2783,7 @@ function animateLine(C, end, onDone) {
     C.showArrow = true; renderTrainBoard();
     setTimeout(() => {
       if (T.cur !== C) return;
-      const mv = C.outs[C.step]; C.fen = mv.after; C.last = mv; C.step++; C.anim = mv; C.showArrow = false;
+      const mv = C.outs[C.step]; C.fen = mv.after; C.last = mv; C.step++; C.anim = mv; C.showArrow = false; C.played.push(mv);
       renderTrainBoard(); sfxMove(mv);
       setTimeout(tick, 1100);
     }, 1000);
@@ -2790,13 +2798,18 @@ function trainSolution() {
 }
 function trainReplay() {
   const C = T.cur; if (!C || C.status !== 'done') return;
-  C.fen = C.start.fen; C.last = C.start.last; C.step = 0; C.status = 'replay';
+  C.fen = C.start.fen; C.last = C.start.last; C.step = 0; C.status = 'replay'; C.played = [];
   renderTrain();
-  animateLine(C, Math.min(C.outs.length, C.need * 2 - 1), () => { C.status = 'done'; renderTrain(); });
+  animateLine(C, Math.min(C.outs.length, C.need * 2 - 1), () => { C.status = 'done'; buildHist(C); renderTrain(); });
+}
+function buildHist(C) {
+  C.hist = [{ fen: C.start.fen, last: C.start.last }, ...C.played.map(m => ({ fen: m.after, last: m }))];
+  C.hi = C.hist.length - 1; C.fen = C.hist[C.hi].fen; C.last = C.hist[C.hi].last;
 }
 function finishPuzzle(ok) {
   const C = T.cur; if (!C) return;
   C.status = 'done';
+  buildHist(C);
   C.res = ok ? (C.tries === 0 && C.hint === 0 ? 'clean' : 'helped') : 'fail';
   T.results.push({ x: C.x, res: C.res });
   if (ok) sfx('correct', 0.18);
@@ -2841,9 +2854,9 @@ function renderTrainBoard() {
   if (C.hint >= 2 && C.status === 'play' && exp) mark.push(exp.from);
   el.innerHTML = boardHtml({ fen: C.fen, last: C.last, sel: trainCtl.sel, flip: C.me === 'b', mark });
   if (C.anim) { slidePiece(el, C.anim, C.me === 'b'); C.anim = null; }
-  const list = [];
-  if (C.showArrow && exp) list.push([exp.from + exp.to, 'g', 0.85]);
-  el.querySelector('.arrows').innerHTML = arrowsSvg(list, C.me === 'b', 'ta');
+  drawTrainArrows();
+  renderTrainEval();
+  scheduleTrainLive();
 }
 const RES_TXT = { clean: ['Réussi du premier coup', 'best'], helped: ['Réussi avec aide', 'inaccuracy'], fail: ['À revoir', 'blunder'] };
 function puzzleCard(C) {
@@ -2887,8 +2900,101 @@ function puzzleCard(C) {
   h += '<h3>À retenir</h3><p>' + esc(RULE[D.kind] || RULE.positional) + '</p><p class="small">' + esc(cadTip(tc.cat, D.kind)) + '</p>';
   if (q) h += '<p class="small mute">La question qui t\'aurait évité l\'erreur : n°' + q + ', « ' + esc(QUESTIONS[q - 1]) + ' »</p>';
   if (tried(stNow)) h += '<p class="small">Ton suivi sur cette position : ' + esc(stLine(stNow)) + '. ' + esc(stStatus(stNow)[0]) + '.</p>';
+  h += '<p class="small hint">Analyse libre : déplace les pièces sur l\'échiquier, Stockfish en direct suit la position (à gauche).</p>';
   h += '</div><div class="row"><button class="btn sm pri" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button>' + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + '<button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (isOut(stNow) ? '<span class="small mute">Retirée de l\'entraînement.</span>' : '<button class="btn sm" data-tr="exclude" title="Elle ne reviendra plus dans les séries">Retirer cette position</button>') + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
   return h;
+}
+// ---------------- Après l'exercice : analyse libre avec Stockfish en direct (rien n'est montré avant, pour ne pas donner la réponse)
+let tLive = null, tLiveTimer = null;
+function trainGo(i) {
+  const C = T.cur; if (!C || C.status !== 'done' || !C.hist) return;
+  i = Math.max(0, Math.min(C.hist.length - 1, i));
+  if (i === C.hi) return;
+  const fwd = i === C.hi + 1;
+  C.hi = i; C.fen = C.hist[i].fen; C.last = C.hist[i].last; trainCtl.sel = null;
+  if (fwd && C.last) { C.anim = C.last; sfxMove(C.last); } else if (C.last || i === 0) sfx('move');
+  renderTrainBoard(); renderTrainSide();
+}
+function trainExplore(m, dragged) {
+  const C = T.cur; if (!C || C.status !== 'done') return;
+  trainCtl.sel = null;
+  C.hist = C.hist.slice(0, C.hi + 1); C.hist.push({ fen: m.after, last: m, ex: true }); C.hi++;
+  C.fen = m.after; C.last = m;
+  if (!dragged) C.anim = m;
+  sfxMove(m);
+  renderTrainBoard(); renderTrainSide();
+}
+function trainPlayLine(li, i) {
+  const C = T.cur; if (!C || !tLive || !tLive.lines || !tLive.lines[li]) return;
+  const ch = new Chess(C.fen); const mvs = [];
+  for (const u of tLive.lines[li].pv.slice(0, i + 1)) { let m = null; try { m = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); } catch (e) { m = null; } if (!m) break; mvs.push(m); }
+  if (!mvs.length) return;
+  C.hist = C.hist.slice(0, C.hi + 1);
+  for (const m of mvs) { C.hist.push({ fen: m.after, last: m, ex: true }); C.hi++; }
+  C.fen = mvs[mvs.length - 1].after; C.last = mvs[mvs.length - 1];
+  if (mvs.length === 1) C.anim = mvs[0];
+  sfxMove(C.last);
+  renderTrainBoard(); renderTrainSide();
+}
+function scheduleTrainLive() {
+  clearTimeout(tLiveTimer);
+  const C = T.cur;
+  if (!C || C.status !== 'done' || state.view !== 'train' || !state.live) { if (live.job && live.job.show) live.stop(); return; }
+  const fen = C.fen;
+  const term = terminalEval(fen);
+  if (term) { live.stop(); tLive = { fen, term }; return; }
+  if ((tLive && tLive.fen === fen) || (live.job && live.job.show && !live.job.done && live.job.fen === fen)) return;
+  tLiveTimer = setTimeout(() => {
+    live.analyze(fen, 18, (j, fin) => {
+      if (fin === null || !T.cur || T.cur.fen !== j.fen || T.cur.status !== 'done') return;
+      tLive = { fen: j.fen, lines: j.lines.filter(Boolean), depth: j.depth, done: fin };
+      renderTrainSide(true); renderTrainEval(); drawTrainArrows();
+    });
+  }, 150);
+}
+function fenLabel(fen, i) { const f = fen.split(' '), p = (f[1] === 'b' ? 1 : 0) + i, n = (+f[5] || 1) + Math.floor(p / 2); return p % 2 === 0 ? n + '.' : n + '…'; }
+function renderTrainEval() {
+  const el = $('tebar'), C = T.cur; if (!el || !C) return;
+  const bd = $('tboard'); if (bd) el.style.height = bd.offsetHeight + 'px';
+  const show = C.status === 'done';
+  el.style.visibility = show ? 'visible' : 'hidden';
+  if (!show) return;
+  let e = null;
+  if (tLive && tLive.fen === C.fen) e = tLive.term || (tLive.lines && tLive.lines[0] && tLive.lines[0].e);
+  if (!e && C.hi === 0) e = C.g.an.e[C.k];
+  const flip = C.me === 'b', wc = e ? wcOf(e) : 0;
+  el.classList.toggle('flip', flip);
+  el.innerHTML = '<div style="height:' + (50 + 50 * wc).toFixed(1) + '%"></div><span style="' + (wc >= 0 !== flip ? 'bottom:4px;color:#222' : 'top:4px;color:#eee') + '">' + esc(e ? evalText(e).replace('+', '') : '') + '</span>';
+}
+function drawTrainArrows() {
+  const C = T.cur, el = $('tboard'); if (!C || !el) return;
+  const svg = el.querySelector('.arrows'); if (!svg) return;
+  const list = [];
+  const exp = C.outs[C.step];
+  if (C.showArrow && exp) list.push([exp.from + exp.to, 'g', 0.85]);
+  if (C.status === 'done' && tLive && tLive.fen === C.fen && tLive.lines && tLive.lines[0]) list.push([tLive.lines[0].pv[0], 'b', 0.75]);
+  svg.innerHTML = arrowsSvg(list, C.me === 'b', 'ta');
+}
+function renderTrainSide(liveOnly) {
+  const el = $('tside'), C = T.cur; if (!el || !C) return;
+  if (C.status !== 'done') {
+    el.innerHTML = '<div class="live tlivebox"><div class="lhead"><b>Stockfish en direct</b></div><p class="small mute" style="margin:0">' + (C.status === 'replay' ? 'Solution en cours…' : 'Disponible une fois l\'exercice terminé, pour ne pas te donner la réponse.') + '</p></div>';
+    return;
+  }
+  let lv = '<div class="lhead"><b>Stockfish en direct</b><label class="small"><input type="checkbox" id="tliveOn"' + (state.live ? ' checked' : '') + '> activé</label></div>';
+  if (!state.live) lv += '<p class="small mute" style="margin:0">Active-le pour voir les 3 meilleurs coups de chaque position.</p>';
+  else if (tLive && tLive.fen === C.fen && tLive.term) lv += '<p style="margin:0"><b>' + (tLive.term.m === 0 ? 'Échec et mat.' : 'Partie nulle (pat ou matériel insuffisant).') + '</b></p>';
+  else if (!tLive || tLive.fen !== C.fen || !tLive.lines || !tLive.lines.length) lv += '<p class="small mute" style="margin:0">Calcul…</p>';
+  else {
+    lv += tLive.lines.slice(0, 3).map((ln, li) => {
+      const sans = uciToSanLine(C.fen, ln.pv.slice(0, 8));
+      return '<div class="lline"><span class="lev ' + (wcOf(ln.e) >= 0 ? 'pos' : 'neg') + '">' + esc(evalText(ln.e)) + '</span><div class="lmoves">' + sans.map((sn, i) => { const lbl = fenLabel(C.fen, i); return (i === 0 || lbl.endsWith('.') ? '<span class="mute">' + esc(lbl) + '</span>' : '') + '<button class="lm" data-tline="' + li + '" data-ti="' + i + '">' + esc(sn) + '</button>'; }).join(' ') + '</div></div>';
+    }).join('') + '<div class="small mute">Profondeur ' + tLive.depth + (tLive.done ? '' : '…') + ' · clique un coup pour le jouer · <span style="color:#2f6bff">flèche bleue</span> = meilleur coup ici</div>';
+  }
+  if (liveOnly && el.querySelector('#tlivebody')) { el.querySelector('#tlivebody').innerHTML = lv; return; }
+  const H = C.hist || [];
+  const mv = H.slice(1).map((x, i) => { const lbl = fenLabel(H[i].fen, 0); return (i === 0 || lbl.endsWith('.') ? '<span class="mute">' + esc(lbl) + '</span>' : '') + '<button class="lm' + (i + 1 === C.hi ? ' on' : '') + (x.ex ? ' exm' : '') + '" data-thi="' + (i + 1) + '">' + esc(x.last.san) + '</button>'; }).join(' ');
+  el.innerHTML = '<div class="live tlivebox"><div class="lhead"><b>Analyse libre</b></div><p class="small mute" style="margin:0">Déplace les pièces pour essayer tes idées ; ← → pour avancer ou reculer.</p><div class="nav tnav"><button class="btn" data-tnav="first" title="Position de l\'exercice" aria-label="Position de l\'exercice">⏮</button><button class="btn" data-tnav="prev" aria-label="Coup précédent">◀</button><button class="btn" data-tnav="next" aria-label="Coup suivant">▶</button><button class="btn" data-tnav="last" aria-label="Dernier coup">⏭</button></div>' + (mv ? '<div class="varline">' + mv + '</div>' : '') + '</div><div class="live" id="tlivebody">' + lv + '</div>';
 }
 function renderTrain() {
   const el = $('v-train');
@@ -2896,13 +3002,16 @@ function renderTrain() {
   if (!state.openingsReady) { el.innerHTML = '<div class="hhead"><h1>Chargement…</h1></div>'; return; }
   if (T.cur) {
     if (!$('tboard') || !el.querySelector('.tstage')) {
-      el.innerHTML = '<div class="tstage"><div><div class="board" id="tboard"></div><p class="small mute tlegend">Clique ou glisse une pièce pour jouer.</p></div><div class="mcard tcard" id="tcard" aria-live="polite"></div></div>';
+      el.innerHTML = '<div class="tstage"><div class="tside" id="tside"></div><div class="tbcol"><div class="ebar" id="tebar"></div><div><div class="board" id="tboard"></div><p class="small mute tlegend">Clique ou glisse une pièce pour jouer.</p></div></div><div class="mcard tcard" id="tcard" aria-live="polite"></div></div>';
       wireBoardCtl(trainCtl);
     }
+    el.classList.add('wide');
     renderTrainBoard();
     $('tcard').innerHTML = puzzleCard(T.cur);
+    renderTrainSide(); renderTrainEval();
     return;
   }
+  el.classList.remove('wide');
   const { games, nBots } = scopeGames();
   const head = '';
   if (!ensureFacts(el, games, 'train', head, renderTrain)) return;
@@ -2986,6 +3095,9 @@ document.addEventListener('click', ev => {
     return;
   }
   if (t.dataset.mypos) { T.myMode = t.dataset.mypos; renderTrain(); return; }
+  if (t.dataset.tline != null) { trainPlayLine(+t.dataset.tline, +t.dataset.ti); return; }
+  if (t.dataset.thi != null) { trainGo(+t.dataset.thi); return; }
+  if (t.dataset.tnav) { const C = T.cur; if (C && C.hist) trainGo({ first: 0, prev: C.hi - 1, next: C.hi + 1, last: C.hist.length - 1 }[t.dataset.tnav]); return; }
   if (t.dataset.tpos) {
     const [gid, kk] = t.dataset.tpos.split(':'), k = +kk, g = state.games.get(gid);
     if (!g) return;
@@ -3042,6 +3154,7 @@ function renderLayers() {
 function setView(v) {
   state.view = v;
   if (v !== 'games') { live.stop(); liveRes = null; }
+  if (v !== 'train') tLive = null;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.view === v);
   $('v-games').classList.toggle('hide', v !== 'games');
   $('v-habits').classList.toggle('hide', v !== 'habits');
@@ -3074,7 +3187,7 @@ function navStep(d) {
   if (m) sfx(d > 0 ? moveSound(m) : 'move');
   renderPly();
 }
-document.addEventListener('change', e => { if (e.target && e.target.id === 'liveOn') { state.live = e.target.checked; liveRes = null; if (!state.live) live.stop(); scheduleLive(); renderEvalBar(); drawArrows(); } });
+document.addEventListener('change', e => { if (e.target && e.target.id === 'tliveOn') { state.live = e.target.checked; tLive = null; if (!state.live) live.stop(); renderTrainSide(); scheduleTrainLive(); renderTrainEval(); drawTrainArrows(); return; } if (e.target && e.target.id === 'liveOn') { state.live = e.target.checked; liveRes = null; if (!state.live) live.stop(); scheduleLive(); renderEvalBar(); drawArrows(); } });
 
 // ---------------- Événements
 document.addEventListener('click', async ev => {
@@ -3139,6 +3252,11 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('pointerdown', ev => { if (ev.target.closest && ev.target.closest('#graph')) { graphPick(ev); const mv = e => graphPick(e); const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); } });
 document.addEventListener('keydown', ev => {
+  if (state.view === 'train' && T.cur && T.cur.status === 'done' && T.cur.hist && !ev.target.closest('input,textarea,select')) {
+    const C = T.cur, map = { ArrowLeft: C.hi - 1, ArrowRight: C.hi + 1, Home: 0, End: C.hist.length - 1 };
+    if (ev.key in map) { ev.preventDefault(); trainGo(map[ev.key]); }
+    return;
+  }
   if (state.view !== 'games' || !state.cur || ev.target.closest('input,textarea,select')) return;
   const g = state.games.get(state.cur);
   if (ev.key === 'ArrowLeft') { ev.preventDefault(); navStep(-1); return; }
