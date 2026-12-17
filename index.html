@@ -48,6 +48,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
   <nav class="tabs" role="tablist" aria-label="Vues">
     <button role="tab" id="t-games" aria-selected="true" data-view="games">Parties</button>
     <button role="tab" id="t-habits" aria-selected="false" data-view="habits">Mes habitudes</button>
+    <button role="tab" id="t-train" aria-selected="false" data-view="train">Entraînement</button>
     <button role="tab" id="t-import" aria-selected="false" data-view="import">Importer &amp; sauvegarde</button>
   </nav>
   <div class="status" id="status"><span class="chip off">Chargement…</span></div>
@@ -188,6 +189,30 @@ td.num,th.num{text-align:right}
 <section id="v-habits" class="hide" aria-label="Mes habitudes"></section>
 
 <style>
+#v-train{padding:20px 20px 40px;display:grid;gap:22px;max-width:1240px;margin:0 auto}
+.tstage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:1000px){.tstage{grid-template-columns:minmax(0,1fr)}}
+.tstage .board{width:max(260px,min(600px,calc(100vw - 48px),calc(100vh - 190px)))}
+.tlegend{margin:6px 0 0}
+.tcard h3{font-size:16px;margin-top:6px}
+.sq.mk::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 4px #2f6bff;background:rgba(47,107,255,.18)}
+.hint{background:light-dark(#eef3ff,#17213a);border-radius:8px;padding:8px 10px}
+.verdict{font-size:17px;border-left:4px solid var(--mute);padding-left:10px}.verdict.best{border-color:var(--best)}.verdict.inaccuracy{border-color:var(--inacc)}.verdict.blunder{border-color:var(--blun)}
+.expl{display:grid;gap:6px}
+.method{border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}.method summary{cursor:pointer;font-weight:600;min-height:28px}.method ol{margin:6px 0 0;padding-left:20px}
+.drills{display:grid;gap:10px}
+.drill{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:4px;font-size:15px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.done-box{border-color:var(--best)}
+.subk{display:grid;gap:4px;font-size:14px}.subk div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.prio .subk{color:#f3e4d2}
+.prio .btn,.hitem .btn.trainbtn{justify-self:start}
+.prio .trainbtn{background:#ffd27a;color:#3a2618;border-color:#ffd27a}
+.lastg{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline}
+</style>
+<section id="v-train" class="hide" aria-label="Entraînement"></section>
+
+<style>
 #v-import{padding:20px 20px 40px;max-width:1100px;margin:0 auto;display:grid;gap:22px}
 #v-import h1{font-size:clamp(26px,3.4vw,40px)}
 .imp{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
@@ -205,6 +230,7 @@ footer a{color:inherit}
 </style>
 <section id="v-import" class="hide" aria-label="Importer et sauvegarde">
   <h1>Ajouter des parties</h1>
+  <div id="lastGame" class="msg"></div>
   <div class="imp">
     <div class="field">
       <label for="pgnIn">Colle une ou plusieurs parties (PGN chess.com, avec ou sans les en-têtes)</label>
@@ -599,7 +625,7 @@ function tagError(p, plies, pos, E) {
   const side = p.side, k = p.k;
   const opp = lineSwing(pos[k + 1].fen, E[k + 1] && E[k + 1].p, side, pos[k].fen);
   if (opp.vals.length) {
-    const loss = opp.base - Math.min(...opp.vals);
+    const loss = opp.base - opp.vals[opp.vals.length - 1];
     const first = opp.out[0];
     if (loss >= 2 && first) {
       if (first.captured) p.tags.push('hanging');
@@ -608,7 +634,7 @@ function tagError(p, plies, pos, E) {
     }
   }
   const mine = lineSwing(pos[k].fen, E[k] && E[k].p, side);
-  if (mine.vals.length && Math.max(...mine.vals) - mine.base >= 2) p.tags.push('missedWin');
+  if (mine.vals.length && mine.vals[mine.vals.length - 1] - mine.base >= 2) p.tags.push('missedWin');
   const prev = plies[k - 1];
   if (prev && prev.side !== side && (prev.cls === 'mistake' || prev.cls === 'blunder')) p.tags.push('missedPunish');
   if (!p.tags.length) p.tags.push('positional');
@@ -704,6 +730,7 @@ const ADVICE = {
   lowTime: "Tes erreurs explosent quand ta pendule baisse : réfléchis moins sur les coups simples en début de partie pour garder du temps pour les moments critiques.",
   slowOpening: "Tu passes beaucoup de temps dans l'ouverture. Avec un répertoire fixe, tu peux jouer ces coups presque instantanément.",
   color: "Prépare une défense de référence avec cette couleur et rejoue tes défaites avec elle en comparant au meilleur coup de Stockfish.",
+  fast: "Tes erreurs viennent surtout de coups joués sans regarder. Sur les coups où les pièces se touchent (prises, échecs, pièces attaquées), impose-toi une seconde de vérification : la case d'arrivée est-elle attaquée ? Joue vite seulement les coups vraiment évidents.",
   openingBad: "Revois cette ouverture : rejoue les 10 premiers coups de tes défaites dans cette ligne et compare avec le meilleur coup indiqué par Stockfish.",
 };
 
@@ -718,7 +745,7 @@ function gameFacts(g, ins) {
   const rp = ins ? { pos: ins.pos, mv: ins.mv } : replay(g);
   const tc = cadOf(g);
   const out = outcome(g);
-  const F = { id: g.id, me: g.me, out, sc: out === 'win' ? 1 : out === 'draw' ? 0.5 : out ? 0 : null, tc, fam: openingOf(g).family, of: openingFlags(g, rp.pos, rp.mv), tk: termKind(g.h.Termination), ts: gameTime(g), an: !!ins, acc: null, moves: 0, phase: { opening: { e: 0, m: 0 }, middlegame: { e: 0, m: 0 }, endgame: { e: 0, m: 0 } }, err: { blunder: 0, mistake: 0, inaccuracy: 0 }, tags: {}, tagPly: {}, oppErr: 0, oppMissed: 0, missedPly: [], low: { e: 0, m: 0 }, norm: { e: 0, m: 0 }, clk: false, slowOpen: false, maxWc: -1, minWc: 1, timeLoss: false, timeLossOk: false, lastPly: g.moves.length };
+  const F = { id: g.id, me: g.me, out, sc: out === 'win' ? 1 : out === 'draw' ? 0.5 : out ? 0 : null, tc, fam: openingOf(g).family, of: openingFlags(g, rp.pos, rp.mv), tk: termKind(g.h.Termination), ts: gameTime(g), an: !!ins, acc: null, moves: 0, phase: { opening: { e: 0, m: 0 }, middlegame: { e: 0, m: 0 }, endgame: { e: 0, m: 0 } }, err: { blunder: 0, mistake: 0, inaccuracy: 0 }, tags: {}, tagPly: {}, oppErr: 0, oppMissed: 0, missedPly: [], low: { e: 0, m: 0 }, norm: { e: 0, m: 0 }, clk: false, slowOpen: false, maxWc: -1, minWc: 1, timeLoss: false, timeLossOk: false, lastPly: g.moves.length, det: {}, lostPc: {}, errClk: 0, errFast: 0, movClk: 0, movFast: 0, pz: [], oe: [], op12: [], e10: null };
   if (F.tk === 'time' && out === 'loss') {
     F.timeLoss = true;
     F.timeLossOk = ins ? (g.me === 'w' ? 1 : -1) * wcOf(g.an.e[g.an.e.length - 1]) >= -0.1 : matDiff(rp.pos[rp.pos.length - 1].fen, g.me) >= 0;
@@ -734,6 +761,8 @@ function gameFacts(g, ins) {
   }
   if (!ins) return F;
   F.acc = ins.acc[g.me];
+  const E = g.an.e;
+  if (E.length > 20) { const e = E[20]; const cp = e.m !== undefined ? (e.m === 0 ? 1000 * (e.w || 0) : 1000 * Math.sign(e.m)) : Math.max(-1000, Math.min(1000, e.c || 0)); F.e10 = Math.round((g.me === 'w' ? 1 : -1) * cp); }
   for (const p of ins.plies) {
     if (p.side !== g.me) {
       if ((p.cls === 'mistake' || p.cls === 'blunder') && ins.plies[p.k + 1]) {
@@ -751,16 +780,33 @@ function gameFacts(g, ins) {
     if (p.cls in F.err) F.err[p.cls]++;
     if (isErr) for (const t of p.tags) { F.tags[t] = (F.tags[t] || 0) + 1; (F.tagPly[t] || (F.tagPly[t] = [])).push(p.k + 1); }
     if (ci && ci[p.k]) { const b = ci[p.k].low ? F.low : F.norm; b.m++; if (isErr) b.e++; }
+    const spent = ci && ci[p.k] ? ci[p.k].spent : null;
+    if (spent != null) { F.movClk++; if (spent <= 2) F.movFast++; }
+    if (p.k < 24) {
+      const h = posKey(ins.pos[p.k].fen);
+      F.op12.push(h);
+      if ((p.cls === 'inaccuracy' || isErr) && E[p.k] && E[p.k].b) F.oe.push([h, p.k, Math.round(100 * p.drop)]);
+    }
+    if (isErr) {
+      let D = null;
+      try { D = errDetail(g, ins, p.k); } catch (e) { D = { kind: 'positional' }; }
+      F.det[D.kind] = (F.det[D.kind] || 0) + 1;
+      if (HANG_KINDS.includes(D.kind) && D.lost) F.lostPc[D.lost.t] = (F.lostPc[D.lost.t] || 0) + 1;
+      if (spent != null) { F.errClk++; if (spent <= 2) F.errFast++; }
+      let S = null;
+      try { S = puzzleSpec(g, ins, p.k, D); } catch (e) { S = null; }
+      if (S) F.pz.push([p.k, D.kind, S.theme, S.need, p.cls === 'blunder' ? 2 : 1, spent == null ? -1 : Math.round(spent * 10) / 10]);
+    }
   }
   return F;
 }
 
-const FACTS_V = 1;
+const FACTS_V = 2;
 function factsKey(g) { return (g.an ? g.an.at : 0) + '|' + g.me + '|' + g.moves.length + '|' + (OPENINGS ? 1 : 0); }
 
 // facts : du plus récent au plus ancien. wf : poids d'une partie (1 par défaut).
 function statsFor(facts, wf) {
-  const R = { n: 0, nAn: 0, res: { win: 0, loss: 0, draw: 0 }, color: { w: { n: 0, s: 0 }, b: { n: 0, s: 0 } }, accW: 0, accN: 0, moves: 0, err: { blunder: 0, mistake: 0, inaccuracy: 0 }, phase: { opening: { e: 0, m: 0 }, middlegame: { e: 0, m: 0 }, endgame: { e: 0, m: 0 } }, tag: {}, tagEx: {}, oppErr: 0, oppMissed: 0, missedEx: [], flags: {}, flagEx: {}, open6: 0, open12: 0, conv: { elig: 0, fail: 0, ex: [] }, comeback: 0, time: { loss: 0, lossOk: 0, ex: [] }, low: { e: 0, m: 0 }, norm: { e: 0, m: 0 }, clkGames: 0, slowOpen: 0, openings: new Map(), tcs: new Map() };
+  const R = { n: 0, nAn: 0, res: { win: 0, loss: 0, draw: 0 }, color: { w: { n: 0, s: 0 }, b: { n: 0, s: 0 } }, accW: 0, accN: 0, moves: 0, err: { blunder: 0, mistake: 0, inaccuracy: 0 }, phase: { opening: { e: 0, m: 0 }, middlegame: { e: 0, m: 0 }, endgame: { e: 0, m: 0 } }, tag: {}, tagEx: {}, oppErr: 0, oppMissed: 0, missedEx: [], flags: {}, flagEx: {}, open6: 0, open12: 0, conv: { elig: 0, fail: 0, ex: [] }, comeback: 0, time: { loss: 0, lossOk: 0, ex: [] }, low: { e: 0, m: 0 }, norm: { e: 0, m: 0 }, clkGames: 0, slowOpen: 0, openings: new Map(), tcs: new Map(), det: {}, lostPc: {}, errClk: 0, errFast: 0, movClk: 0, movFast: 0 };
   const ex = (arr, id, ply) => { if (arr.length < 6) arr.push({ id, ply }); };
   for (const f of facts) {
     const w = wf ? wf(f) : 1;
@@ -770,7 +816,7 @@ function statsFor(facts, wf) {
     tcr.n += w; if (f.sc != null) { tcr.s += w * f.sc; tcr.nr += w; }
     R.tcs.set(f.tc.label, tcr);
     const okey = f.fam + '|' + f.me;
-    const op = R.openings.get(okey) || { name: f.fam, side: f.me, n: 0, s: 0, nr: 0, accS: 0, accN: 0 };
+    const op = R.openings.get(okey) || { name: f.fam, side: f.me, n: 0, s: 0, nr: 0, accS: 0, accN: 0, e10S: 0, e10N: 0, errS: 0, errN: 0 };
     op.n += w; if (f.sc != null) { op.s += w * f.sc; op.nr += w; }
     R.openings.set(okey, op);
     if (f.of.n >= 6) { R.open6 += w; for (const k of ['earlyQueen', 'pawnHeavy']) if (f.of[k]) { R.flags[k] = (R.flags[k] || 0) + w; ex(R.flagEx[k] || (R.flagEx[k] = []), f.id, 0); } }
@@ -786,6 +832,11 @@ function statsFor(facts, wf) {
     tcr.bl += w * f.err.blunder;
     for (const t in f.tags) { R.tag[t] = (R.tag[t] || 0) + w * f.tags[t]; for (const ply of f.tagPly[t].slice(0, 1)) ex(R.tagEx[t] || (R.tagEx[t] = []), f.id, ply); }
     R.oppErr += w * f.oppErr; R.oppMissed += w * f.oppMissed;
+    for (const kd in f.det || {}) R.det[kd] = (R.det[kd] || 0) + w * f.det[kd];
+    for (const t in f.lostPc || {}) R.lostPc[t] = (R.lostPc[t] || 0) + w * f.lostPc[t];
+    for (const kk of ['errClk', 'errFast', 'movClk', 'movFast']) R[kk] += w * (f[kk] || 0);
+    if (f.e10 != null) { op.e10S += w * f.e10; op.e10N += w; }
+    op.errS += w * f.phase.opening.e; op.errN += w * f.phase.opening.m;
     if (f.missedPly.length) ex(R.missedEx, f.id, f.missedPly[0]);
     for (const k of ['low', 'norm']) { R[k].m += w * f[k].m; R[k].e += w * f[k].e; }
     if (f.maxWc >= 0.5) { R.conv.elig += w; if (f.out && f.out !== 'win') { R.conv.fail += w; ex(R.conv.ex, f.id, 0); } }
@@ -815,13 +866,26 @@ function worstPhase(R) {
   return worst && worst.r >= 1.2 * overall ? worst : null;
 }
 const PHASE_IN = { opening: "dans l'ouverture", middlegame: 'en milieu de partie', endgame: 'en finale' };
+const HANG_SUB = [['hangMoved', 'Pièce posée sur une case attaquée', 'en les posant sur des cases attaquées'], ['hangIgnored', 'Menace ignorée (pièce déjà attaquée)', 'en ignorant les menaces adverses'], ['badCapture', 'Prise d\'une pièce défendue', 'en prenant des pièces défendues'], ['hangDefender', 'Défenseur retiré', 'en retirant des défenseurs'], ['hangOther', 'Laissée sans défense autrement', 'après des lignes ouvertes ou bouchées']];
+function hangDominant(R) { let best = null; for (const x of HANG_SUB) { const n = R.det[x[0]] || 0; if (n && (!best || n > best.n)) best = { k: x[0], n, phrase: x[2] }; } return best; }
+function hangDetail(R) {
+  const tot = HANG_SUB.reduce((a, x) => a + (R.det[x[0]] || 0), 0);
+  if (!tot) return null;
+  const rows = HANG_SUB.filter(x => R.det[x[0]]).sort((a, b) => R.det[b[0]] - R.det[a[0]]).map(x => [x[1], Math.round(R.det[x[0]]) + ' (' + pct(R.det[x[0]], tot) + ' %)']);
+  const lp = Object.entries(R.lostPc).sort((a, b) => b[1] - a[1]);
+  const ltot = lp.reduce((a, x) => a + x[1], 0);
+  if (lp.length && ltot) rows.push(['Pièce la plus perdue', PN[lp[0][0]][0] + ' (' + pct(lp[0][1], ltot) + ' %)' + (lp[1] ? ', puis ' + PN[lp[1][0]][0] + ' (' + pct(lp[1][1], ltot) + ' %)' : '')]);
+  return rows;
+}
+const detRows = ks => R => { const rows = ks.filter(k => R.det[k]).map(k => [KIND_NAME[k], String(Math.round(R.det[k]))]); return rows.length ? rows : null; };
 const HDEF = [
-  { id: 'hanging', on: R => tagSum(R, ['hanging']) >= 1, rate: tagRate(['hanging']), score: r => Math.min(100, 30 + r * 70), title: () => 'Tu laisses des pièces en prise', stat: R => { const c = tagSum(R, ['hanging']); return c + ' fois en ' + R.nAn + ' ' + pl(R.nAn, 'partie') + ' ' + pl(R.nAn, 'analysée') + ' (' + fmt1(c / R.nAn) + ' par partie)'; }, advice: 'hanging', ex: R => R.tagEx.hanging },
-  { id: 'tactics', on: R => tagSum(R, ['fork', 'tactic']) >= 1, rate: tagRate(['fork', 'tactic']), score: r => Math.min(100, 25 + r * 60), title: () => 'Tu tombes dans des tactiques adverses', stat: R => { const c = tagSum(R, ['fork', 'tactic']), f = tagSum(R, ['fork']); return c + ' fois (dont ' + f + ' ' + pl(f, 'fourchette') + '), ' + fmt1(c / R.nAn) + ' par partie'; }, advice: 'tactics', ex: R => [...(R.tagEx.fork || []), ...(R.tagEx.tactic || [])] },
-  { id: 'mates', on: R => tagSum(R, ['missedMate', 'allowedMate']) >= 1, rate: tagRate(['missedMate', 'allowedMate']), score: r => Math.min(100, 30 + r * 80), title: () => 'Les mats : tu en rates ou tu en laisses passer', stat: R => { const a = tagSum(R, ['missedMate']), b = tagSum(R, ['allowedMate']); return a + ' ' + pl(a, 'mat') + ' ' + pl(a, 'raté') + ', ' + b + ' ' + pl(b, 'mat') + ' ' + pl(b, 'permis', 'permis'); }, advice: 'mates', ex: R => [...(R.tagEx.missedMate || []), ...(R.tagEx.allowedMate || [])] },
-  { id: 'missedWin', on: R => tagSum(R, ['missedWin']) >= 1, rate: tagRate(['missedWin']), score: r => Math.min(100, 20 + r * 60), title: () => 'Tu rates du matériel à gagner', stat: R => { const c = tagSum(R, ['missedWin']); return c + ' ' + pl(c, 'occasion') + ' de gagner au moins une pièce, non ' + pl(c, 'jouée'); }, advice: 'missedWin', ex: R => R.tagEx.missedWin },
+  { id: 'fastErr', on: R => R.errClk >= 10 && R.errFast >= 5 && R.errFast / R.errClk >= 1.25 * (R.movFast / Math.max(1, R.movClk)), rate: R => (R.errClk ? { r: R.errFast / R.errClk, base: R.errClk / 5 } : null), score: r => 20 + 50 * r, title: () => 'Tes erreurs partent trop vite', stat: R => pct(R.errFast, R.errClk) + ' % de tes erreurs et gaffes jouées en 2 s ou moins, contre ' + pct(R.movFast, R.movClk) + ' % de l\'ensemble de tes coups', advice: 'fast', ex: () => null },
+  { id: 'hanging', on: R => tagSum(R, ['hanging']) >= 1, rate: tagRate(['hanging']), score: r => Math.min(100, 30 + r * 70), title: R => { const d = hangDominant(R); return 'Tu laisses des pièces en prise' + (d ? ', surtout ' + d.phrase : ''); }, detail: hangDetail, train: 'safety', advice2: R => { const d = hangDominant(R); return d ? RULE[d.k] : ADVICE.hanging; }, stat: R => { const c = tagSum(R, ['hanging']); return c + ' fois en ' + R.nAn + ' ' + pl(R.nAn, 'partie') + ' ' + pl(R.nAn, 'analysée') + ' (' + fmt1(c / R.nAn) + ' par partie)'; }, advice: 'hanging', ex: R => R.tagEx.hanging },
+  { id: 'tactics', on: R => tagSum(R, ['fork', 'tactic']) >= 1, rate: tagRate(['fork', 'tactic']), score: r => Math.min(100, 25 + r * 60), title: () => 'Tu tombes dans des tactiques adverses', detail: detRows(['forkAllowed', 'tacticAllowed']), train: 'tactic', stat: R => { const c = tagSum(R, ['fork', 'tactic']), f = tagSum(R, ['fork']); return c + ' fois (dont ' + f + ' ' + pl(f, 'fourchette') + '), ' + fmt1(c / R.nAn) + ' par partie'; }, advice: 'tactics', ex: R => [...(R.tagEx.fork || []), ...(R.tagEx.tactic || [])] },
+  { id: 'mates', on: R => tagSum(R, ['missedMate', 'allowedMate']) >= 1, rate: tagRate(['missedMate', 'allowedMate']), score: r => Math.min(100, 30 + r * 80), title: () => 'Les mats : tu en rates ou tu en laisses passer', train: 'mate', stat: R => { const a = tagSum(R, ['missedMate']), b = tagSum(R, ['allowedMate']); return a + ' ' + pl(a, 'mat') + ' ' + pl(a, 'raté') + ', ' + b + ' ' + pl(b, 'mat') + ' ' + pl(b, 'permis', 'permis'); }, advice: 'mates', ex: R => [...(R.tagEx.missedMate || []), ...(R.tagEx.allowedMate || [])] },
+  { id: 'missedWin', on: R => tagSum(R, ['missedWin']) >= 1, rate: tagRate(['missedWin']), score: r => Math.min(100, 20 + r * 60), title: () => 'Tu rates du matériel à gagner', detail: detRows(['freePiece', 'forkMissed', 'winMissed']), train: 'tactic', stat: R => { const c = tagSum(R, ['missedWin']); return c + ' ' + pl(c, 'occasion') + ' de gagner au moins une pièce, non ' + pl(c, 'jouée'); }, advice: 'missedWin', ex: R => R.tagEx.missedWin },
   { id: 'missedPunish', on: R => R.oppErr >= 2 && R.oppMissed / R.oppErr >= 0.35, rate: R => (R.oppErr ? { r: R.oppMissed / R.oppErr, base: R.oppErr } : null), score: r => 15 + 60 * r, title: () => "Tu ne punis pas assez les erreurs de l'adversaire", stat: R => R.oppMissed + ' ' + pl(R.oppMissed, 'erreur') + ' ' + pl(R.oppMissed, 'adverse') + ' sur ' + R.oppErr + ' ' + pl(R.oppMissed, 'rendue') + ' aussitôt (' + pct(R.oppMissed, R.oppErr) + ' %)', advice: 'missedPunish', ex: R => R.missedEx },
-  ...['opening', 'middlegame', 'endgame'].map(ph => ({ id: 'phase-' + ph, on: R => { const w = worstPhase(R); return !!w && w.ph === ph; }, rate: R => (R.phase[ph].m ? { r: R.phase[ph].e / R.phase[ph].m, base: R.phase[ph].m / 10 } : null), score: r => 20 + Math.min(40, 300 * r), title: () => 'Tes erreurs arrivent surtout ' + PHASE_IN[ph], stat: R => { const w = worstPhase(R); return w.e + ' erreurs et gaffes sur ' + w.m + ' coups joués dans cette phase (' + fmt1(100 * w.r) + ' pour 100 coups, contre ' + fmt1(100 * w.overall) + ' en moyenne)'; }, advice: ph, ex: () => null })),
+  ...['opening', 'middlegame', 'endgame'].map(ph => ({ id: 'phase-' + ph, on: R => { const w = worstPhase(R); return !!w && w.ph === ph; }, rate: R => (R.phase[ph].m ? { r: R.phase[ph].e / R.phase[ph].m, base: R.phase[ph].m / 10 } : null), score: r => 20 + Math.min(40, 300 * r), title: () => 'Tes erreurs arrivent surtout ' + PHASE_IN[ph], train: ph === 'opening' ? 'opening' : null, stat: R => { const w = worstPhase(R); return w.e + ' erreurs et gaffes sur ' + w.m + ' coups joués dans cette phase (' + fmt1(100 * w.r) + ' pour 100 coups, contre ' + fmt1(100 * w.overall) + ' en moyenne)'; }, advice: ph, ex: () => null })),
   { id: 'earlyQueen', on: flagOn('earlyQueen', 'open6', 0.3), rate: flagRate('earlyQueen', 'open6'), score: r => 55 * r, title: () => 'Tu sors ta dame trop tôt', stat: R => R.flags.earlyQueen + ' ' + pl(R.flags.earlyQueen, 'partie') + ' sur ' + R.open6 + ' (' + pct(R.flags.earlyQueen, R.open6) + ' %)', advice: 'earlyQueen', ex: R => R.flagEx.earlyQueen },
   { id: 'kingCenter', on: flagOn('kingCenter', 'open12', 0.3), rate: flagRate('kingCenter', 'open12'), score: r => 70 * r, title: () => 'Ton roi reste au centre', stat: R => R.flags.kingCenter + ' ' + pl(R.flags.kingCenter, 'partie') + ' sur ' + R.open12 + ' sans roque au coup 10 (' + pct(R.flags.kingCenter, R.open12) + ' %)', advice: 'kingCenter', ex: R => R.flagEx.kingCenter },
   { id: 'pawnHeavy', on: flagOn('pawnHeavy', 'open6', 0.4), rate: flagRate('pawnHeavy', 'open6'), score: r => 45 * r, title: () => "Trop de coups de pions dans l'ouverture", stat: R => R.flags.pawnHeavy + ' ' + pl(R.flags.pawnHeavy, 'partie') + ' sur ' + R.open6 + ' (' + pct(R.flags.pawnHeavy, R.open6) + ' %)', advice: 'pawnHeavy', ex: R => R.flagEx.pawnHeavy },
@@ -874,7 +938,7 @@ function buildReport(games, factsOf) {
     if (!inAll) continue;
     const rw = d.rate(Rw);
     const sc = (rw ? d.score(rw.r) : 0) * (TREND_MUL[trend] || 1);
-    H.push({ id: d.id, title: d.title(R), stat: d.stat(R), advice: ADVICE[d.advice], score: sc, trend, ex: (d.ex(R) || []).slice(0, 6) });
+    H.push({ id: d.id, title: d.title(R), stat: d.stat(R), advice: d.advice2 ? d.advice2(R) : ADVICE[d.advice], score: sc, trend, ex: (d.ex(R) || []).slice(0, 6), detail: d.detail ? d.detail(R) : null, train: d.train || null });
   }
   const cw = R.color.w, cb = R.color.b;
   if (cw.n >= 4 && cb.n >= 4) {
@@ -896,6 +960,311 @@ function buildReport(games, factsOf) {
   const avgAcc = R.accN ? R.accW / R.accN : null;
   const span = facts.length ? { from: facts[facts.length - 1].ts, to: newest } : null;
   return { R, habits: H, fixed, goods, avgAcc, noSide, split, span };
+}
+
+// ---------------- Détail des erreurs, exercices et ouvertures
+// Tout est déduit de la meilleure suite de Stockfish et des règles du jeu (chess.js) : aucune phrase n'est écrite
+// sans que le fait qu'elle énonce ait été vérifié sur l'échiquier.
+const PN = { p: ['pion', 0], n: ['cavalier', 0], b: ['fou', 0], r: ['tour', 1], q: ['dame', 1], k: ['roi', 0] };
+const pcTon = t => (PN[t][1] ? 'ta ' : 'ton ') + PN[t][0];
+const pcLe = t => (PN[t][1] ? 'la ' : 'le ') + PN[t][0];
+const pcE = t => (PN[t][1] ? 'e' : '');
+function plyLabel(k, startTurn) { const off = startTurn === 'b' ? 1 : 0; const n = Math.floor((k + off) / 2) + 1; return ((k + off) % 2 === 0) ? n + '.' : n + '…'; }
+function lineTxt(sans, k, startTurn) { return sans.map((s, i) => { const lbl = plyLabel(k + i, startTurn); return (lbl.endsWith('.') || i === 0) ? lbl + ' ' + s : s; }).join(' '); }
+function posKey(fen) { return cyrb53(fen.split(' ').slice(0, 4).join(' ')); }
+const listFr = a => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1]);
+// Pièce menacée : attaquée, et sans défenseur ou attaquée par une pièce de moindre valeur.
+function threatened(ch, sq, color) {
+  const pc = ch.get(sq);
+  if (!pc || pc.color !== color || pc.type === 'k') return false;
+  const opp = color === 'w' ? 'b' : 'w';
+  const att = ch.attackers(sq, opp);
+  if (!att.length) return false;
+  const def = ch.attackers(sq, color);
+  if (!def.length || att.length > def.length) return true;
+  return att.some(a => { const x = ch.get(a); return x && VAL[x.type] < VAL[pc.type]; });
+}
+// Pièce à longue portée qui vient de jouer : clouage (pièce devant, plus précieuse derrière) ou enfilade (roi / dame devant).
+function lineAttack(m) {
+  const pt = m.promotion || m.piece;
+  if (!['b', 'r', 'q'].includes(pt)) return null;
+  const ch = new Chess(m.after), opp = m.color === 'w' ? 'b' : 'w';
+  const dirs = [];
+  if (pt !== 'r') dirs.push([1, 1], [1, -1], [-1, 1], [-1, -1]);
+  if (pt !== 'b') dirs.push([1, 0], [-1, 0], [0, 1], [0, -1]);
+  const f0 = m.to.charCodeAt(0) - 97, r0 = +m.to[1] - 1, v = t => (t === 'k' ? 100 : VAL[t]);
+  for (const [df, dr] of dirs) {
+    let f = f0 + df, r = r0 + dr, first = null;
+    while (f >= 0 && f < 8 && r >= 0 && r < 8) {
+      const sq = String.fromCharCode(97 + f) + (r + 1), pc = ch.get(sq);
+      if (pc) {
+        if (pc.color !== opp) break;
+        if (!first) first = { t: pc.type, sq };
+        else {
+          const back = { t: pc.type, sq };
+          if (first.t !== 'k' && VAL[first.t] >= 3 && v(back.t) > v(first.t)) return { kind: 'pin', front: first, back };
+          if ((first.t === 'k' || first.t === 'q') && VAL[back.t] >= 3 && v(first.t) > v(back.t)) return { kind: 'skewer', front: first, back };
+          break;
+        }
+      }
+      f += df; r += dr;
+    }
+  }
+  return null;
+}
+function forkTargets(m, victim) {
+  const ch = new Chess(m.after); const out = [];
+  for (const row of ch.board()) for (const sq of row) {
+    if (!sq || sq.color !== victim) continue;
+    if (sq.type !== 'k' && VAL[sq.type] < 3) continue;
+    if (ch.attackers(sq.square, m.color).includes(m.to)) out.push({ t: sq.type, sq: sq.square });
+  }
+  return out;
+}
+function bigCapture(out, from) {
+  let r = null;
+  for (let i = from; i < out.length; i += 2) { const x = out[i]; if (x.captured && (!r || VAL[x.captured] > VAL[r.t])) r = { t: x.captured, sq: x.to }; }
+  return r;
+}
+
+// Cause précise d'une erreur ou d'une gaffe (coup k de la partie).
+const HANG_KINDS = ['hangMoved', 'badCapture', 'hangIgnored', 'hangDefender', 'hangOther'];
+function errDetail(g, ins, k) {
+  const { pos, mv, plies } = ins, E = g.an.e, p = plies[k], me = p.side, opp = me === 'w' ? 'b' : 'w', m = mv[k];
+  if (p.tags.includes('missedMate')) return { kind: 'mateMissed', n: mateFor(E[k], me) };
+  if (p.tags.includes('allowedMate')) return { kind: 'mateAllowed', n: mateFor(E[k + 1], opp) };
+  const D = { kind: 'positional' };
+  const ref = lineSwing(pos[k + 1].fen, E[k + 1] && E[k + 1].p, me, pos[k].fen);
+  const loss = ref.vals.length ? ref.base - ref.vals[ref.vals.length - 1] : 0;
+  if (loss >= 2 && ref.out[0]) {
+    const r = ref.out[0], before = new Chess(pos[k].fen);
+    D.loss = loss;
+    const lost = bigCapture(ref.out, 0);
+    if (lost) D.lost = lost;
+    if (r.captured) {
+      D.cap = { t: r.captured, sq: r.to };
+      if (r.to === m.to) D.kind = m.captured ? 'badCapture' : 'hangMoved';
+      else if (threatened(before, r.to, me)) D.kind = 'hangIgnored';
+      else if (before.attackers(r.to, me).includes(m.from)) D.kind = 'hangDefender';
+      else D.kind = 'hangOther';
+    } else if (isFork(r, me)) { D.kind = 'forkAllowed'; D.fork = { by: r.piece, on: forkTargets(r, me).map(x => x.t) }; }
+    else { D.kind = 'tacticAllowed'; const la = lineAttack(r); if (la) D.la = la; }
+    return D;
+  }
+  const prev = plies[k - 1];
+  const punish = !!(prev && prev.side !== me && (prev.cls === 'mistake' || prev.cls === 'blunder'));
+  const best = lineSwing(pos[k].fen, E[k] && E[k].p, me);
+  const gain = best.vals.length ? best.vals[best.vals.length - 1] - best.base : 0;
+  if (gain >= 2 && best.out[0]) {
+    const b = best.out[0], before = new Chess(pos[k].fen);
+    D.gain = gain; D.punish = punish;
+    const won = bigCapture(best.out, 0);
+    if (won) D.won = won;
+    if (b.captured && VAL[b.captured] >= 3 && threatened(before, b.to, opp)) { D.kind = 'freePiece'; D.free = { t: b.captured, sq: b.to }; }
+    else if (isFork(b, opp)) { D.kind = 'forkMissed'; D.fork = { by: b.piece, on: forkTargets(b, opp).map(x => x.t) }; }
+    else { D.kind = 'winMissed'; const la = lineAttack(b); if (la) D.la = la; }
+    return D;
+  }
+  if (punish) return { kind: 'punishMissed' };
+  return D;
+}
+
+// Ce que fait un coup (faits vérifiés) : prise, échec, roque, pièce mise à l'abri, pièces attaquées, développement.
+function moveFeatures(fen, m) {
+  const me = m.color, opp = me === 'w' ? 'b' : 'w';
+  const before = new Chess(fen), after = new Chess(m.after);
+  const f = [];
+  if (m.san.endsWith('#')) { f.push(['mate']); return f; }
+  if (m.captured) f.push(['capture', m.captured, m.to]);
+  if (m.promotion) f.push(['promo', m.promotion]);
+  if (/O-O/.test(m.san)) f.push(['castle']);
+  if (m.san.includes('+')) f.push(['check']);
+  const pawnSaves = [];
+  for (const row of before.board()) for (const sq of row) {
+    if (!sq || sq.color !== me || sq.type === 'k') continue;
+    if (!threatened(before, sq.square, me)) continue;
+    const moved = sq.square === m.from;
+    if (!threatened(after, moved ? m.to : sq.square, me)) (sq.type === 'p' ? pawnSaves : f).push(['save', sq.type, sq.square, moved ? 'move' : (m.captured ? 'take' : 'guard')]);
+  }
+  const targets = [];
+  for (const row of after.board()) for (const sq of row) {
+    if (!sq || sq.color !== opp || sq.type === 'k' || sq.type === 'p') continue;
+    if (!after.attackers(sq.square, me).includes(m.to)) continue;
+    if (threatened(after, sq.square, opp)) targets.push([sq.type, sq.square]);
+  }
+  const la = lineAttack(m);
+  if (la) f.push([la.kind, la.front, la.back]);
+  else if (targets.length) f.push(['attack', targets]);
+  if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === (me === 'w' ? '1' : '8') && !m.captured) f.push(['develop']);
+  if (!f.length && pawnSaves.length) f.push(pawnSaves[0]);
+  return f;
+}
+function featText(f) {
+  const parts = [];
+  for (const x of f) {
+    if (x[0] === 'mate') parts.push('fait échec et mat');
+    else if (x[0] === 'capture') parts.push('prend ' + pcLe(x[1]) + ' en ' + x[2]);
+    else if (x[0] === 'promo') parts.push('va à ' + PN[x[1]][0]);
+    else if (x[0] === 'castle') parts.push('met ton roi à l\'abri en roquant');
+    else if (x[0] === 'check') parts.push('donne échec');
+    else if (x[0] === 'save') parts.push(x[3] === 'move' ? 'met ' + pcTon(x[1]) + ' à l\'abri' : x[3] === 'take' ? 'élimine la pièce qui menaçait ' + pcTon(x[1]) : 'protège ' + pcTon(x[1]) + ' en ' + x[2]);
+    else if (x[0] === 'attack') parts.push('attaque ' + listFr(x[1].map(t => pcLe(t[0]) + ' en ' + t[1])));
+    else if (x[0] === 'develop') parts.push('sort une pièce (développement)');
+    else if (x[0] === 'pin') parts.push('cloue ' + pcLe(x[1].t) + ' en ' + x[1].sq + ' sur ' + pcLe(x[2].t).replace(/^le /, 'le ').replace(/^la /, 'la ') + ' en ' + x[2].sq);
+    else if (x[0] === 'skewer') parts.push('attaque ' + pcLe(x[1].t) + ' en ' + x[1].sq + ' : en s\'écartant, ' + (pcE(x[1].t) ? 'elle' : 'il') + ' laissera ' + pcLe(x[2].t) + ' en ' + x[2].sq);
+  }
+  return listFr(parts);
+}
+
+// Exercice tiré d'une erreur : thème (pour l'indice) et nombre de coups à trouver.
+const TACTIC_THEMES = ['mate', 'free', 'fork', 'pin', 'skewer', 'win'];
+function puzzleSpec(g, ins, k, D) {
+  const E = g.an.e, p = ins.plies[k], me = p.side;
+  const line = (E[k] && E[k].p) || [];
+  if (!line.length || !E[k].b || p.before < -0.75) return null;
+  const out = playSans(ins.pos[k].fen, line, 8);
+  if (!out.length) return null;
+  const mate = mateFor(E[k], me);
+  if (mate) {
+    const mine = Math.ceil(out.length / 2);
+    return { theme: 'mate', need: Math.max(1, Math.min(mate, mine, 4)) };
+  }
+  const base = matDiff(ins.pos[k].fen, me);
+  let need = 0;
+  for (let j = 0; j < out.length && j < 6; j += 2) {
+    const after = out[j + 1] ? out[j + 1].after : out[j].after;
+    if (matDiff(after, me) - base >= 2) { need = j / 2 + 1; break; }
+  }
+  if (need) {
+    const before = new Chess(ins.pos[k].fen), opp = me === 'w' ? 'b' : 'w';
+    let theme = 'win';
+    if (out[0].captured && VAL[out[0].captured] >= 3 && threatened(before, out[0].to, opp)) theme = 'free';
+    else {
+      for (let j = 0; j < need * 2 && j < out.length; j += 2) if ((j === 0 || !out[j].captured) && isFork(out[j], opp)) { theme = 'fork'; break; }
+      if (theme === 'win') { const la = lineAttack(out[0]); if (la) theme = la.kind; }
+    }
+    return { theme, need };
+  }
+  if (D.kind === 'hangIgnored') return { theme: 'save', need: 1 };
+  if (['mateAllowed', 'forkAllowed', 'tacticAllowed', 'hangMoved', 'badCapture', 'hangDefender', 'hangOther'].includes(D.kind)) return { theme: 'safe', need: 1 };
+  return { theme: 'pos', need: 1 };
+}
+const THEME_HINT = {
+  mate: n => 'Il y a un mat' + (n ? ' en ' + n : '') + '. Commence par regarder les échecs.',
+  free: () => 'Une pièce adverse n\'est pas assez défendue.',
+  fork: () => 'Cherche un coup qui attaque deux cibles à la fois.',
+  pin: () => 'Cherche un clouage : une pièce adverse qui ne peut pas bouger sans exposer une pièce plus précieuse derrière elle.',
+  skewer: () => 'Cherche une enfilade : attaque une grosse pièce qui, en s\'écartant, laisse prendre la pièce derrière elle.',
+  win: () => 'Il y a du matériel à gagner : regarde d\'abord les coups forçants (échecs, prises, menaces).',
+  save: () => 'Une de tes pièces est attaquée.',
+  safe: (n, kind) => (kind === 'mateAllowed' ? 'Dans la partie, ton coup ici permettait un mat. Trouve un coup qui garde ton roi en sécurité.' : 'Dans la partie, ton coup ici perdait du matériel. Trouve un coup sûr : regarde ce que chaque coup laisse à l\'adversaire.'),
+  pos: () => 'Pas de tactique ici : cherche le coup qui améliore ta position (développement, roi, centre).',
+};
+// Les 3 questions à se poser avant de jouer ; chaque cause d'erreur renvoie à celle qui l'aurait évitée.
+const QUESTIONS = ['Qu\'est-ce que l\'adversaire menace ? Regarde ce que son dernier coup attaque.', 'Quels sont mes coups forçants ? Échecs, prises, menaces.', 'Après mon coup, mes pièces sont-elles en sécurité ? Case d\'arrivée, défenseurs retirés.'];
+const KIND_Q = { hangIgnored: 1, forkAllowed: 1, tacticAllowed: 1, mateAllowed: 1, freePiece: 2, forkMissed: 2, winMissed: 2, mateMissed: 2, punishMissed: 2, hangMoved: 3, badCapture: 3, hangDefender: 3, hangOther: 3, positional: 0 };
+const KIND_NAME = { hangMoved: 'Pièce posée sur une case attaquée', badCapture: 'Prise d\'une pièce défendue', hangIgnored: 'Menace ignorée', hangDefender: 'Défenseur retiré', hangOther: 'Pièce laissée sans défense par ton coup', forkAllowed: 'Fourchette subie', tacticAllowed: 'Tactique adverse', mateAllowed: 'Mat permis', mateMissed: 'Mat raté', freePiece: 'Pièce gratuite non prise', forkMissed: 'Fourchette ratée', winMissed: 'Gain de matériel raté', punishMissed: 'Erreur adverse non punie', positional: 'Erreur de position' };
+const RULE = {
+  hangMoved: 'Avant de lâcher une pièce, regarde sa case d\'arrivée : qui l\'attaque, qui la défend ? Si elle est attaquée par plus de pièces qu\'elle n\'a de défenseurs, ou par une pièce moins chère, choisis une autre case.',
+  badCapture: 'Avant de prendre, compte les attaquants et les défenseurs de la case. Une prise sur une case défendue ne rapporte que si ce que tu prends vaut plus que la pièce que tu vas perdre.',
+  hangIgnored: 'Après chaque coup adverse, demande-toi ce qu\'il attaque. Une pièce attaquée doit bouger, être défendue, ou tu dois jouer une menace plus forte.',
+  hangDefender: 'Avant de bouger une pièce, regarde ce qu\'elle protège. Si c\'est le seul défenseur d\'une pièce attaquée, la déplacer laisse cette pièce en prise.',
+  hangOther: 'Avant de jouer, vérifie ce que ton coup change : une ligne ouverte ou bouchée, une pièce clouée, un défenseur détourné.',
+  forkAllowed: 'Repère les cases d\'où une pièce adverse (souvent un cavalier) attaquerait deux de tes pièces à la fois, et n\'y laisse pas tes pièces non protégées.',
+  tacticAllowed: 'Avant chaque coup, regarde les coups forçants de l\'adversaire : ses échecs, ses prises, ses menaces.',
+  mateAllowed: 'Surveille ton roi : quelles pièces adverses le visent ? Garde-lui une case de fuite et ne retire pas ses défenseurs.',
+  mateMissed: 'Regarde toujours les échecs en premier : un mat commence presque toujours par un échec.',
+  freePiece: 'Après chaque coup adverse, cherche d\'abord les pièces mal défendues : une prise gratuite passe avant ton plan.',
+  forkMissed: 'Cherche les coups qui attaquent deux cibles à la fois : roi + pièce, dame + tour, deux pièces non défendues.',
+  winMissed: 'Passe en revue tes coups forçants (échecs, prises, menaces) avant de jouer un coup calme.',
+  punishMissed: 'Quand l\'adversaire joue un coup inattendu, ne réponds pas en automatique : cherche ce qu\'il vient de laisser.',
+  positional: 'Sans tactique, compare tes coups selon trois critères : développement des pièces, sécurité du roi, contrôle du centre.',
+};
+const CAD_TIP = {
+  bullet: ['En bullet, un coup simple de développement vaut mieux qu\'une idée compliquée : garde ton temps pour les moments tactiques.', 'En bullet, pas le temps de tout calculer : après chaque coup adverse, un seul réflexe, « qu\'est-ce qu\'il attaque ? ». Ça prend une demi-seconde.', 'En bullet, regarde d\'abord les échecs et les prises : un coup forçant rapporte plus que n\'importe quel coup rapide.', 'En bullet, le réflexe qui sauve le plus de parties : avant de lâcher la pièce, la case d\'arrivée est-elle attaquée ?'],
+  blitz: ['En blitz, joue vite les coups de développement évidents pour garder du temps quand ça se complique.', 'En blitz, garde 2 à 3 secondes après chaque coup adverse pour voir ce qu\'il menace : tu les rattrapes sur les coups évidents.', 'En blitz, avant un coup calme, fais le tour des échecs et des prises : 2 à 3 secondes suffisent.', 'En blitz, vérifie la case d\'arrivée et ce que ta pièce défendait, surtout quand les pièces sont au contact.'],
+  rapid: ['En rapide, prends le temps de comparer deux ou trois coups candidats selon le développement, le roi et le centre.', 'En rapide, tu as le temps : à chaque coup, liste les menaces adverses avant de chercher ton plan.', 'En rapide, fais à chaque coup le tour complet : échecs, prises, menaces, pour toi puis pour l\'adversaire.', 'En rapide, avant de jouer, imagine la meilleure réponse adverse à ton coup : c\'est la vérification anti-gaffe.'],
+  daily: ['En partie à distance, déplace les pièces sur un échiquier d\'analyse et compare plusieurs plans avant de jouer.', 'En partie à distance, cherche toujours la menace du dernier coup adverse avant de répondre : tu as tout le temps.', 'En partie à distance, liste tous tes échecs, prises et menaces : rien ne presse.', 'En partie à distance, joue ton coup sur un échiquier d\'analyse et cherche la meilleure réponse adverse avant de valider.'],
+};
+function cadTip(cat, kind) { const T = CAD_TIP[cat] || CAD_TIP[cat === 'bot' || cat === 'autre' ? 'rapid' : 'rapid']; return T[KIND_Q[kind] || 0]; }
+// Pendule au moment du coup k : temps passé et temps restant avant le coup.
+function clockText(g, ins, k) {
+  const tc = cadOf(g);
+  const ci = clockInfo(g, ins.mv, tc);
+  if (!ci || !ci[k] || ci[k].spent == null) return '';
+  const fs = x => (x < 10 ? x.toFixed(1).replace('.', ',') : String(Math.round(x))) + ' s';
+  const left = ci[k].before, sp = ci[k].spent;
+  const leftTxt = left >= 120 ? Math.floor(left / 60) + ' min ' + String(Math.round(left % 60)).padStart(2, '0') : fs(left);
+  let t = 'Tu as joué ce coup en ' + fs(sp) + ', avec ' + leftTxt + ' à ta pendule.';
+  if (ci[k].low) t += ' Tu étais en manque de temps.';
+  else if (sp <= 1 && (tc.cat === 'bullet' || tc.cat === 'blitz')) t += ' Coup quasi instantané : un réflexe ou un pré-coup, sans vérification.';
+  else if (tc.cat === 'rapid' && sp <= 3 && left >= 60) t += ' En rapide, avec autant de temps à la pendule, jouer en moins de 3 s ne laisse pas le temps de vérifier.';
+  else if (sp >= Math.max(20, 0.15 * (tc.base || 0))) t += ' Tu as pourtant réfléchi longtemps : la vérification a manqué, pas le temps.';
+  return t;
+}
+// Phrase sur ce qui s'est passé dans la partie (coup k), à partir du détail D.
+function playedText(g, ins, k, D) {
+  const E = g.an.e, startTurn = ins.pos[0].turn, m = ins.mv[k], san = m.san;
+  const ref = (E[k + 1] && E[k + 1].p) || [];
+  const refTxt = ref.length ? lineTxt(ref.slice(0, 4), k + 1, startTurn) : '';
+  const bestLine = (E[k] && E[k].p) || [];
+  const prev = ins.mv[k - 1];
+  const b0 = playSans(ins.pos[k].fen, bestLine, 1)[0];
+  if (b0 && m.captured && b0.to === m.to && b0.san !== san && ['freePiece', 'forkMissed', 'winMissed'].includes(D.kind)) return 'Prendre en ' + m.to + ' était la bonne idée, mais avec la mauvaise pièce : il fallait ' + b0.san + ', tu as joué ' + san + '.';
+  switch (D.kind) {
+    case 'hangMoved': return 'Après ' + san + ', ' + pcTon(m.piece) + ' en ' + m.to + ' pouvait être pris' + pcE(m.piece) + ' : ' + refTxt + '.';
+    case 'badCapture': return 'Avec ' + san + ', tu prends ' + pcLe(m.captured) + ' en ' + m.to + ', mais la case est défendue : ' + refTxt + '. Bilan : tu perds ' + D.loss + ' points de matériel.';
+    case 'hangIgnored': return pcTon(D.cap.t).replace(/^./, c => c.toUpperCase()) + ' en ' + D.cap.sq + ' était déjà attaqué' + pcE(D.cap.t) + ', et ' + san + ' ne règle pas le problème : ' + refTxt + '.';
+    case 'hangDefender': return san + ' déplace ' + pcTon(m.piece) + ', qui défendait ' + pcTon(D.cap.t) + ' en ' + D.cap.sq + '. Sans défense, ' + (pcE(D.cap.t) ? 'elle' : 'il') + ' tombe : ' + refTxt + '.';
+    case 'hangOther': return 'Après ' + san + ', ' + pcTon(D.cap.t) + ' en ' + D.cap.sq + ' n\'est plus assez défendu' + pcE(D.cap.t) + ' (ligne ouverte ou bouchée, pièce clouée…) : ' + refTxt + '.';
+    case 'forkAllowed': return san + ' permet une fourchette : ' + ref[0] + ' attaque ' + listFr(D.fork.on.map(pcTon)) + ' en même temps (' + refTxt + ').';
+    case 'tacticAllowed': return D.la ? san + ' permet ' + (D.la.kind === 'pin' ? 'un clouage : ' + ref[0] + ' cloue ' + pcTon(D.la.front.t) + ' en ' + D.la.front.sq + ' sur ' + pcTon(D.la.back.t) + ' en ' + D.la.back.sq : 'une enfilade : ' + ref[0] + ' attaque ' + pcTon(D.la.front.t) + ', et derrière ' + (pcE(D.la.front.t) ? 'elle' : 'lui') + ' ' + pcTon(D.la.back.t) + ' en ' + D.la.back.sq) + '. Bilan : tu perds ' + D.loss + ' points de matériel (' + refTxt + ').' : san + ' permet une combinaison qui te fait perdre ' + D.loss + ' points de matériel : ' + refTxt + '.';
+    case 'mateAllowed': return san + ' permet un mat en ' + D.n + ' : ' + refTxt + '.';
+    case 'mateMissed': return 'Tu avais un mat en ' + D.n + ', et ' + san + ' le laisse passer.';
+    case 'freePiece': return (D.punish && prev ? 'L\'adversaire venait de jouer ' + prev.san + ' : ' : '') + pcLe(D.free.t).replace(/^./, c => D.punish && prev ? c : c.toUpperCase()) + ' adverse en ' + D.free.sq + ' n\'était pas assez défendu' + pcE(D.free.t) + ', et tu ne l\'as pas pris' + pcE(D.free.t) + ' (tu as joué ' + san + ').';
+    case 'forkMissed': return (D.punish && prev ? 'Après ' + prev.san + ', ' : '') + 'une fourchette gagnait du matériel : ' + bestLine[0] + ' attaque ' + listFr(D.fork.on.map(pcLe)) + ' en même temps. Tu as joué ' + san + '.';
+    case 'winMissed': return (D.punish && prev ? 'Après ' + prev.san + ', ' : '') + (D.la ? (D.la.kind === 'pin' ? 'un clouage' : 'une enfilade') : 'une suite forcée') + ' gagnait ' + D.gain + ' points de matériel : ' + lineTxt(bestLine.slice(0, 5), k, startTurn) + '. Tu as joué ' + san + '.';
+    case 'punishMissed': return 'L\'adversaire venait de se tromper avec ' + (prev ? prev.san : 'son coup') + (m.captured ? '. ' + san + ' prend ' + pcLe(m.captured) + ', mais il y avait plus fort : l\'évaluation passe de ' + evalText(E[k]) + ' à ' + evalText(E[k + 1]) + '.' : ', mais ' + san + ' ne l\'exploite pas.');
+    default: if (m.captured) return san + ' prend ' + pcLe(m.captured) + ', mais il y avait plus fort : l\'évaluation passe de ' + evalText(E[k]) + ' à ' + evalText(E[k + 1]) + '.';
+      return 'Pas de perte de matériel immédiate avec ' + san + ', mais l\'évaluation passe de ' + evalText(E[k]) + ' à ' + evalText(E[k + 1]) + ' : ta position se dégrade.';
+  }
+}
+// Description du meilleur coup (faits vérifiés).
+function bestText(g, ins, k) {
+  const E = g.an.e, line = (E[k] && E[k].p) || [];
+  const out = playSans(ins.pos[k].fen, line, 1);
+  if (!out.length) return '';
+  const t = featText(moveFeatures(ins.pos[k].fen, out[0]));
+  return out[0].san + (t ? ' ' + t : '') + '.';
+}
+
+// Nom de l'ouverture atteinte après les k premiers coups (position la plus profonde qui porte un nom).
+function openingAt(moves, k) {
+  if (!OPENINGS) return '';
+  let r = '', same = false;
+  try {
+    const ch = new Chess();
+    for (let i = 0; i < Math.min(k, moves.length, 30); i++) {
+      ch.move(moves[i]);
+      const hits = OPENINGS.o[cyrb53(ch.fen().split(' ').slice(0, 3).join(' '))];
+      if (!hits) continue;
+      const best = hits.find(c => c[2] === moves[0]);
+      if (best) { r = best[1]; same = true; } else if (!same) r = hits[0][1];
+    }
+  } catch (e) { /* ignore */ }
+  return r;
+}
+// Erreurs d'ouverture répétées : même position (ton trait), erreur dans au moins 2 parties.
+function openingErrors(games, factsOf) {
+  const reach = new Map(), errs = new Map();
+  for (const g of games) {
+    let f = null;
+    try { f = factsOf(g); } catch (e) { f = null; }
+    if (!f || !f.op12) continue;
+    for (const h of new Set(f.op12)) reach.set(h, (reach.get(h) || 0) + 1);
+    for (const [h, k, d] of f.oe || []) { const e = errs.get(h) || { h, n: 0, d: 0, ex: [] }; e.n++; e.d += d; e.ex.push({ id: g.id, k, ts: f.ts }); errs.set(h, e); }
+  }
+  return [...errs.values()].filter(e => e.n >= 2 && e.d / e.n >= 12).map(e => ({ h: e.h, n: e.n, reach: Math.max(e.n, reach.get(e.h) || 0), avgD: e.d / e.n / 100, ex: e.ex.sort((a, b) => b.ts - a.ts) })).sort((a, b) => b.n * b.avgD - a.n * a.avgD);
 }
 /*CORE-END*/
 
@@ -955,7 +1324,17 @@ function validGame(g) {
 function normGame(g) {
   const h = {};
   for (const k of KEEP) if (g.h[k] != null) h[k] = String(g.h[k]).slice(0, 300);
-  return { ...(g._slim ? { _slim: 1 } : {}), id: g.id, v: 1, h, start: typeof g.start === 'string' ? g.start.slice(0, 100) : null, moves: g.moves.slice(), clk: Array.isArray(g.clk) ? g.clk.map(x => (typeof x === 'number' ? x : null)) : null, ...(g.op && typeof g.op.name === 'string' ? { op: { eco: String(g.op.eco || '').slice(0, 3), name: String(g.op.name).slice(0, 120) } } : {}), ...(g.fx && typeof g.fx === 'object' && g.fx.v === FACTS_V && typeof g.fx.key === 'string' && g.fx.f && typeof g.fx.f === 'object' && JSON.stringify(g.fx).length < 12000 ? { fx: JSON.parse(JSON.stringify(g.fx)) } : {}), pgn: String(g.pgn || '').slice(0, 20000), me: g.me || null, added: +g.added || Date.now(), upd: +g.upd || 0, an: g.an ? { d: +g.an.d || 0, at: +g.an.at || 0, eng: String(g.an.eng || '').slice(0, 40), e: g.an.e.map(cleanEval), sum: cleanSum(g.an.sum) } : null };
+  return { ...(g._slim ? { _slim: 1 } : {}), id: g.id, v: 1, h, start: typeof g.start === 'string' ? g.start.slice(0, 100) : null, moves: g.moves.slice(), clk: Array.isArray(g.clk) ? g.clk.map(x => (typeof x === 'number' ? x : null)) : null, ...(g.op && typeof g.op.name === 'string' ? { op: { eco: String(g.op.eco || '').slice(0, 3), name: String(g.op.name).slice(0, 120) } } : {}), ...(g.fx && typeof g.fx === 'object' && g.fx.v === FACTS_V && typeof g.fx.key === 'string' && g.fx.f && typeof g.fx.f === 'object' && JSON.stringify(g.fx).length < 12000 ? { fx: JSON.parse(JSON.stringify(g.fx)) } : {}), ...(cleanTr(g.tr) ? { tr: cleanTr(g.tr) } : {}), pgn: String(g.pgn || '').slice(0, 20000), me: g.me || null, added: +g.added || Date.now(), upd: +g.upd || 0, an: g.an ? { d: +g.an.d || 0, at: +g.an.at || 0, eng: String(g.an.eng || '').slice(0, 40), e: g.an.e.map(cleanEval), sum: cleanSum(g.an.sum) } : null };
+}
+function cleanTr(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const o = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(x)) {
+    if (!/^\d{1,3}$/.test(k) || !Array.isArray(v) || v.length !== 4 || !v.every(z => typeof z === 'number' && isFinite(z) && z >= 0)) continue;
+    o[k] = v.map(Number); if (++n >= 200) break;
+  }
+  return n ? o : null;
 }
 function cleanSum(x) {
   if (!x || typeof x !== 'object') return null;
@@ -1432,11 +1811,30 @@ function afterImport(r) {
   if (r.empty) lines.push(r.empty + ' sans aucun coup joué (ignorée' + (r.empty > 1 ? 's' : '') + ').');
   if (r.errs.length) lines.push(...r.errs.slice(0, 5), ...(r.errs.length > 5 ? ['… et ' + (r.errs.length - 5) + ' autre(s) erreur(s).'] : []));
   flash('impMsg', lines.join(' ') || 'Rien à importer : colle une partie au format PGN.', r.errs.length && !r.added.length ? 'err' : 'ok');
+  renderLastGame();
   if (r.added.length) {
+    const L = lastGameText();
+    state.impNote = lines.join(' ') + (L ? ' Partie la plus récente : ' + L.txt + '.' : '');
+    renderBanners();
     queueUnanalyzed(r.added);
     selectGame(r.added[r.added.length - 1]);
     setView('games');
   } else renderAll();
+}
+function lastGameText() {
+  let best = null, bt = -Infinity;
+  for (const g of state.games.values()) { const t = gameTime(g); if (t > bt) { bt = t; best = g; } }
+  if (!best) return null;
+  const opp = best.me === 'w' ? best.h.Black : best.me === 'b' ? best.h.White : (best.h.White + ' – ' + best.h.Black);
+  const tc = cadOf(best), o = outcome(best);
+  const when = new Date(bt).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return { g: best, txt: when + ' · contre ' + (opp || '?') + ' · ' + CAT_NAME[tc.cat] + ' ' + tc.label + (o ? ' · ' + ({ win: 'victoire', loss: 'défaite', draw: 'nulle' })[o] : '') };
+}
+function renderLastGame() {
+  const el = $('lastGame'); if (!el) return;
+  const L = lastGameText();
+  if (!L) { el.innerHTML = 'Aucune partie pour l\'instant.'; return; }
+  el.innerHTML = '<div class="lastg"><b>Ta partie la plus récente dans l\'appli :</b><span>' + esc(L.txt) + '</span></div><div class="small mute">Sur chess.com, exporte les parties jouées après celle-ci (' + state.games.size + ' parties déjà ici). Si tu recolles des parties déjà présentes, elles sont reconnues et ignorées : aucun doublon possible.</div>';
 }
 function flash(id, text, kind) { const el = $(id); if (!el) return; el.className = 'msg ' + (kind || ''); el.textContent = text; }
 
@@ -1466,6 +1864,7 @@ function renderProgress() {
 }
 function renderBanners() {
   const b = [];
+  if (state.impNote) b.push('<div class="banner"><p><b>Import terminé.</b> ' + esc(state.impNote) + '</p><button class="btn sm" data-act="closeImp">OK</button></div>');
   if (state.engineErr) b.push('<div class="banner"><p>' + esc(state.engineErr) + '. Vérifie ta connexion puis relance l\'analyse.</p><button class="btn sm" data-act="clearErr">OK</button></div>');
   if (state.desk && state.desk.fs && !state.file.on) {
     if (state.file.state === 'prompt') b.push('<div class="banner"><p><b>Sauvegarde automatique dans un fichier.</b> Autorise l\'app à écrire dans <code>Documents/Coach-echecs</code> : tes parties y seront copiées à chaque changement (parties.json et parties.pgn).</p><button class="btn pri sm" data-act="enableFile">Activer</button></div>');
@@ -1749,42 +2148,55 @@ function scheduleLive() {
   }, 150);
 }
 
-// ---------------- Rendu de l'échiquier (cliquer ou glisser une pièce pour jouer)
-function renderBoard() {
-  const dp = dispPos();
-  const ch = new Chess(dp.fen);
-  const rows = dp.fen.split(' ')[0].split('/');
+// ---------------- Rendu de l'échiquier (cliquer ou glisser une pièce pour jouer), commun à l'analyse et à l'entraînement
+// o : { fen, last, sel, flip, mark: [cases à signaler] }
+function boardHtml(o) {
+  const ch = new Chess(o.fen);
   const grid = [];
-  for (const row of rows) for (const c of row) { if (/\d/.test(c)) for (let i = 0; i < +c; i++) grid.push(null); else grid.push(c); }
+  for (const row of o.fen.split(' ')[0].split('/')) for (const c of row) { if (/\d/.test(c)) for (let i = 0; i < +c; i++) grid.push(null); else grid.push(c); }
   const kingSq = ch.inCheck() ? ch.findPiece({ type: 'k', color: ch.turn() })[0] : null;
-  const targets = state.sel ? ch.moves({ square: state.sel, verbose: true }) : [];
-  const tg = new Map(targets.map(m => [m.to, !!m.captured]));
+  const tg = new Map((o.sel ? ch.moves({ square: o.sel, verbose: true }) : []).map(m => [m.to, !!m.captured]));
+  const mark = new Set(o.mark || []);
   let h = '';
   for (let i = 0; i < 64; i++) {
-    const idx = state.flip ? 63 - i : i;
+    const idx = o.flip ? 63 - i : i;
     const r = Math.floor(idx / 8), f = idx % 8;
     const sq = 'abcdefgh'[f] + (8 - r);
     const pc = grid[idx];
-    const hl = dp.last && (dp.last.from === sq || dp.last.to === sq);
+    const hl = o.last && (o.last.from === sq || o.last.to === sq);
     const vr = Math.floor(i / 8), vf = i % 8;
-    const cls = 'sq ' + ((r + f) % 2 === 0 ? 'l' : 'd') + (hl ? ' hl' : '') + (sq === kingSq ? ' ck' : '') + (state.sel === sq ? ' sel' : '') + (tg.has(sq) ? (tg.get(sq) ? ' tgc' : ' tg') : '');
+    const cls = 'sq ' + ((r + f) % 2 === 0 ? 'l' : 'd') + (hl ? ' hl' : '') + (sq === kingSq ? ' ck' : '') + (o.sel === sq ? ' sel' : '') + (mark.has(sq) ? ' mk' : '') + (tg.has(sq) ? (tg.get(sq) ? ' tgc' : ' tg') : '');
     h += '<div class="' + cls + '" data-sq="' + sq + '">' + (pc ? '<span class="pc ' + (pc === pc.toUpperCase() ? 'w' : 'b') + '">' + GLYPH[pc.toLowerCase()] + '</span>' : '') + (vr === 7 ? '<span class="cf">' + sq[0] + '</span>' : '') + (vf === 0 ? '<span class="cr">' + sq[1] + '</span>' : '') + '</div>';
   }
-  $('board').innerHTML = h + '<svg class="arrows" id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" class="promo hide"></div>';
+  return h + '<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="promo hide"></div>';
+}
+// list : [[uci, couleur, opacité]] ; pre : préfixe unique des marqueurs SVG (un par échiquier)
+const ARROW_COL = { g: '#249a57', b: '#2f6bff' };
+function arrowsSvg(list, flip, pre) {
+  let a = '';
+  for (const [uci, c, op] of list) {
+    const [x1, y1] = sqXY(uci.slice(0, 2), flip), [x2, y2] = sqXY(uci.slice(2, 4), flip);
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1;
+    a += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + (x2 - dx / L * 0.32) + '" y2="' + (y2 - dy / L * 0.32) + '" stroke="' + ARROW_COL[c] + '" stroke-width="0.17" stroke-linecap="round" marker-end="url(#' + pre + c + ')" opacity="' + op + '"/>';
+  }
+  return '<defs>' + Object.entries(ARROW_COL).map(([k, col]) => '<marker id="' + pre + k + '" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="' + col + '"/></marker>').join('') + '</defs>' + a;
+}
+function renderBoard() {
+  const dp = dispPos();
+  $('board').innerHTML = boardHtml({ fen: dp.fen, last: dp.last, sel: state.sel, flip: state.flip });
   drawArrows();
 }
 function drawArrows() {
-  const svg = $('arrows'); if (!svg) return;
+  const svg = $('board') && $('board').querySelector('.arrows'); if (!svg) return;
   const g = state.games.get(state.cur), v = view, V = state.var;
-  const arrow = (uci, color, op) => { const [x1, y1] = sqXY(uci.slice(0, 2), state.flip), [x2, y2] = sqXY(uci.slice(2, 4), state.flip); const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1; const ex = x2 - dx / L * 0.32, ey = y2 - dy / L * 0.32; return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + ex + '" y2="' + ey + '" stroke="' + color + '" stroke-width="0.17" stroke-linecap="round" marker-end="url(#ah-' + (color === '#249a57' ? 'g' : 'b') + ')" opacity="' + op + '"/>'; };
-  let a = '';
+  const list = [];
   const E = g && g.an && g.an.e;
   // vert : ce qu'il fallait jouer à la place du coup de la partie qu'on vient de voir
-  if (!V && state.ply > 0 && v.ins && E && E[state.ply - 1] && E[state.ply - 1].b && v.ins.plies[state.ply - 1].cls !== 'best') a += arrow(E[state.ply - 1].b, '#249a57', 0.85);
+  if (!V && state.ply > 0 && v.ins && E && E[state.ply - 1] && E[state.ply - 1].b && v.ins.plies[state.ply - 1].cls !== 'best') list.push([E[state.ply - 1].b, 'g', 0.85]);
   // bleu : meilleur coup dans la position affichée (Stockfish en direct)
   const fen = dispPos().fen;
-  if (liveRes && liveRes.fen === fen && liveRes.lines && liveRes.lines[0] && !(V && V.mode === 'retry' && !V.result)) a += arrow(liveRes.lines[0].pv[0], '#2f6bff', 0.75);
-  svg.innerHTML = '<defs><marker id="ah-g" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#249a57"/></marker><marker id="ah-b" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6bff"/></marker></defs>' + a;
+  if (liveRes && liveRes.fen === fen && liveRes.lines && liveRes.lines[0] && !(V && V.mode === 'retry' && !V.result)) list.push([liveRes.lines[0].pv[0], 'b', 0.75]);
+  svg.innerHTML = arrowsSvg(list, state.flip, 'ga');
 }
 function renderEvalBar() {
   const g = state.games.get(state.cur);
@@ -1836,37 +2248,38 @@ function pushMove(m, silent) {
   if (V.mode === 'retry' && V.idx === 1 && !V.result) checkRetry();
   if (!silent) renderPly();
 }
-function tryMove(from, to) {
-  const ch = new Chess(dispPos().fen);
+// Contrôleur d'échiquier : el(), fen(), sel (case choisie), canMove(), onMove(coup), redraw()
+function tryMoveCtl(ctl, from, to) {
+  const ch = new Chess(ctl.fen());
   const cands = ch.moves({ square: from, verbose: true }).filter(m => m.to === to);
-  if (!cands.length) { state.sel = null; renderBoard(); return; }
+  if (!cands.length) { ctl.sel = null; ctl.redraw(); return; }
   if (cands.length > 1) {
-    const box = $('promo');
+    const box = ctl.el().querySelector('.promo');
     const col = ch.turn();
     box.innerHTML = '<span class="small">Promotion :</span>' + ['q', 'r', 'b', 'n'].map(p => '<button class="pc ' + col + '" data-promo="' + p + '" aria-label="' + ({ q: 'Dame', r: 'Tour', b: 'Fou', n: 'Cavalier' })[p] + '">' + GLYPH[p] + '</button>').join('');
     box.classList.remove('hide');
-    box.onclick = e => { const b = e.target.closest('[data-promo]'); if (!b) return; const m = cands.find(c => c.promotion === b.dataset.promo); if (m) pushMove(m); };
+    box.onclick = e => { const b = e.target.closest('[data-promo]'); if (!b) return; const m = cands.find(c => c.promotion === b.dataset.promo); if (m) ctl.onMove(m); };
     return;
   }
-  pushMove(cands[0]);
+  ctl.onMove(cands[0]);
 }
-function wireBoard() {
-  const board = $('board');
+function wireBoardCtl(ctl) {
+  const board = ctl.el();
   let drag = null;
   board.onpointerdown = e => {
-    if (e.button > 0) return;
+    if (e.button > 0 || (ctl.canMove && !ctl.canMove())) return;
     const sqEl = e.target.closest('.sq'); if (!sqEl) return;
     const sq = sqEl.dataset.sq;
-    const ch = new Chess(dispPos().fen);
-    if (state.sel && state.sel !== sq && ch.moves({ square: state.sel, verbose: true }).some(m => m.to === sq)) { e.preventDefault(); tryMove(state.sel, sq); return; }
+    const ch = new Chess(ctl.fen());
+    if (ctl.sel && ctl.sel !== sq && ch.moves({ square: ctl.sel, verbose: true }).some(m => m.to === sq)) { e.preventDefault(); tryMoveCtl(ctl, ctl.sel, sq); return; }
     const pc = ch.get(sq);
     if (pc && pc.color === ch.turn()) {
       e.preventDefault();
-      if (state.sel !== sq) { state.sel = sq; renderBoard(); }
+      if (ctl.sel !== sq) { ctl.sel = sq; ctl.redraw(); }
       const pcEl = board.querySelector('[data-sq="' + sq + '"] .pc');
       drag = { from: sq, x: e.clientX, y: e.clientY, moved: false, ghost: null, pcEl };
       try { board.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
-    } else if (state.sel) { state.sel = null; renderBoard(); }
+    } else if (ctl.sel) { ctl.sel = null; ctl.redraw(); }
   };
   board.onpointermove = e => {
     if (!drag) return;
@@ -1882,19 +2295,20 @@ function wireBoard() {
     }
     if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; }
   };
-  const end = e => {
+  board.onpointerup = e => {
     if (!drag) return;
     const d = drag; drag = null;
     if (d.ghost) d.ghost.remove();
     if (!d.moved) return;
     const el = document.elementFromPoint(e.clientX, e.clientY);
-    const target = el && el.closest && el.closest('#board .sq');
-    if (target && target.dataset.sq !== d.from) tryMove(d.from, target.dataset.sq);
-    else renderBoard();
+    const target = el && el.closest && el.closest('.sq');
+    if (target && board.contains(target) && target.dataset.sq !== d.from) tryMoveCtl(ctl, d.from, target.dataset.sq);
+    else ctl.redraw();
   };
-  board.onpointerup = end;
-  board.onpointercancel = e => { if (drag && drag.ghost) drag.ghost.remove(); drag = null; renderBoard(); };
+  board.onpointercancel = () => { if (drag && drag.ghost) drag.ghost.remove(); drag = null; ctl.redraw(); };
 }
+const gameCtl = { el: () => $('board'), fen: () => dispPos().fen, get sel() { return state.sel; }, set sel(v) { state.sel = v; }, onMove: m => pushMove(m), redraw: () => renderBoard() };
+function wireBoard() { wireBoardCtl(gameCtl); }
 
 // ---------------- Exercice « Réessayer ce coup »
 function startRetry(k) {
@@ -2042,7 +2456,6 @@ function getFacts(g) {
   }
   return f;
 }
-let habitsJob = 0;
 const PERIODS = [['all', 'Tout'], ['90', '3 mois'], ['30', '30 jours'], ['7', '7 jours']];
 function renderHabits() {
   const el = $('v-habits');
@@ -2055,25 +2468,12 @@ function renderHabits() {
   const games = exclBots ? inPeriod.filter(g => !isBot(g)) : inPeriod;
   const scope = state.filter.cat === 'all' ? 'Toutes cadences' : state.filter.key ? (CAT_NAME[state.filter.cat] + ' ' + (games[0] ? cadOf(games[0]).label : '')) : CAT_NAME[state.filter.cat];
   const periodBar = '<div class="row" role="group" aria-label="Période">' + PERIODS.map(([k, l]) => '<button class="cad" data-period="' + k + '" aria-pressed="' + (state.period === k) + '">' + l + '</button>').join('') + (state.filter.cat === 'all' && (nBots || state.inclBots) ? '<button class="cad" data-bots="1" aria-pressed="' + !!state.inclBots + '">' + (state.inclBots ? 'Parties contre bots incluses' : 'Inclure les parties contre bots') + '</button>' : '') + '</div>';
-  const todo = games.filter(g => g.me && !factsFresh(g));
-  if (todo.length > 25) {
-    const job = ++habitsJob;
-    el.innerHTML = periodBar + '<div class="hhead"><h1>Calcul de tes habitudes…</h1><p id="hProg">0 / ' + todo.length + ' parties</p></div>';
-    let i = 0;
-    const step = () => {
-      if (job !== habitsJob || state.view !== 'habits') return;
-      const t0 = performance.now();
-      while (i < todo.length && performance.now() - t0 < 40) getFacts(todo[i++]);
-      const pr = $('hProg'); if (pr) pr.textContent = i + ' / ' + todo.length + ' parties';
-      if (i < todo.length) setTimeout(step, 0); else renderHabits();
-    };
-    setTimeout(step, 0);
-    return;
-  }
-  habitsJob++;
+  if (!ensureFacts(el, games, 'habits', periodBar, renderHabits)) return;
   if (!games.length) { el.innerHTML = periodBar + '<div class="hhead"><h1>Pas de parties sur cette période</h1><p>Importe des parties ou élargis la période / la cadence (' + esc(scope) + ').</p></div>'; return; }
   const { R, habits, fixed, goods, avgAcc, noSide, split, span } = buildReport(games, getFacts);
   const top = habits.slice(0, 3), rest = habits.slice(3);
+  const subk = x => (x.detail && x.detail.length ? '<div class="subk">' + x.detail.map(r => '<div><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>').join('') + '</div>' : '');
+  const trainBtn = x => (x.train ? '<button class="btn sm trainbtn" data-train-group="' + esc(x.train) + '">S\'entraîner sur ces positions ▸</button>' : '');
   const exBtns = ex => (ex && ex.length ? '<div class="exs">' + ex.slice(0, 4).map(x => { const g = state.games.get(x.id); if (!g) return ''; const opp = g.me === 'w' ? g.h.Black : g.h.White; return '<button data-goto="' + esc(x.id) + '" data-ply="' + x.ply + '">' + esc((dateFr(g) ? dateFr(g).slice(0, 5) + ' · ' : '') + 'vs ' + (opp || '?')) + (x.ply ? ', coup ' + Math.ceil(x.ply / 2) : '') + '</button>'; }).join('') + '</div>' : '');
   const trendTag = t => (t && TREND_TXT[t] ? '<span class="trend ' + t + '">' + TREND_TXT[t] + '</span>' : '');
   const score = R.res.win + R.res.draw / 2, played = R.res.win + R.res.draw + R.res.loss;
@@ -2081,8 +2481,8 @@ function renderHabits() {
   let h = periodBar;
   h += '<div class="hhead"><h1>' + (top.length ? 'Priorité n°1 : ' + esc(top[0].title.charAt(0).toLowerCase() + top[0].title.slice(1)) : (R.nAn ? 'Rien d\'alarmant détecté sur cette période' : 'Analyse tes parties pour révéler tes habitudes')) + '</h1><p>' + esc(scope) + ' · ' + R.n + ' ' + pl(R.n, 'partie') + (span ? ' du ' + dfr(span.from) + ' au ' + dfr(span.to) : '') + ', dont ' + R.nAn + ' ' + pl(R.nAn, 'analysée') + ' par Stockfish.' + (noSide ? ' ' + noSide + ' sans camp défini (ignorées).' : '') + (nBots ? ' ' + nBots + ' contre des bots exclues.' : '') + ' Les parties récentes comptent plus : une partie de ' + HALF_LIFE_DAYS + ' jours de plus compte moitié moins.' + (split ? ' Tendances : tes ' + split.recent + ' dernières parties comparées aux ' + split.old + ' précédentes.' : ' Tendances disponibles à partir de 6 parties.') + (R.nAn < 5 ? ' Avec moins de 5 parties analysées, prends ces résultats avec des pincettes.' : '') + '</p></div>';
   h += '<div class="kpis"><div class="kpi"><b>' + (played ? pct(score, played) + ' %' : '–') + '</b><span>Score (' + R.res.win + ' G · ' + R.res.draw + ' N · ' + R.res.loss + ' P)</span></div><div class="kpi"><b>' + (avgAcc == null ? '–' : Math.round(avgAcc) + ' %') + '</b><span>Précision moyenne</span></div><div class="kpi"><b>' + (R.nAn ? fmt1(R.err.blunder / R.nAn) : '–') + '</b><span>Gaffes par partie</span></div><div class="kpi"><b>' + (R.nAn ? fmt1(R.err.mistake / R.nAn) : '–') + '</b><span>Erreurs par partie</span></div></div>';
-  if (top.length) h += '<div class="prios">' + top.map((x, i) => '<div class="prio"><span class="rk">PRIORITÉ ' + (i + 1) + ' ' + trendTag(x.trend) + '</span><h3>' + esc(x.title) + '</h3><span class="stat">' + esc(x.stat) + '</span><p>' + esc(x.advice) + '</p>' + exBtns(x.ex) + '</div>').join('') + '</div>';
-  if (rest.length) h += '<div class="box"><h2>Autres points à travailler</h2><div class="hlist">' + rest.map(x => '<div class="hitem"><h3>' + esc(x.title) + ' ' + trendTag(x.trend) + '</h3><span class="small mute">' + esc(x.stat) + '</span><p>' + esc(x.advice) + '</p>' + exBtns(x.ex) + '</div>').join('') + '</div></div>';
+  if (top.length) h += '<div class="prios">' + top.map((x, i) => '<div class="prio"><span class="rk">PRIORITÉ ' + (i + 1) + ' ' + trendTag(x.trend) + '</span><h3>' + esc(x.title) + '</h3><span class="stat">' + esc(x.stat) + '</span>' + subk(x) + '<p>' + esc(x.advice) + '</p>' + exBtns(x.ex) + trainBtn(x) + '</div>').join('') + '</div>';
+  if (rest.length) h += '<div class="box"><h2>Autres points à travailler</h2><div class="hlist">' + rest.map(x => '<div class="hitem"><h3>' + esc(x.title) + ' ' + trendTag(x.trend) + '</h3><span class="small mute">' + esc(x.stat) + '</span>' + subk(x) + '<p>' + esc(x.advice) + '</p>' + exBtns(x.ex) + trainBtn(x) + '</div>').join('') + '</div></div>';
   if (fixed.length || goods.length) h += '<div class="box"><h2>Ce qui va bien</h2><ul class="good-list">' + fixed.map(x => '<li><b>Corrigé : ' + esc(x.title.charAt(0).toLowerCase() + x.title.slice(1)) + '.</b> Présent dans tes anciennes parties (' + esc(x.stat) + '), absent de tes ' + x.recent + ' dernières.</li>').join('') + goods.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
   const ph = ['opening', 'middlegame', 'endgame'].map(k => ({ k, ...R.phase[k], r: R.phase[k].m ? R.phase[k].e / R.phase[k].m : 0 }));
   const maxR = Math.max(0.0001, ...ph.map(x => x.r));
@@ -2092,11 +2492,309 @@ function renderHabits() {
   const ops = [...R.openings.values()].sort((a, b) => b.n - a.n).slice(0, 12);
   const tcs = [...R.tcs.values()].sort((a, b) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || b.n - a.n);
   const avg = (s, n) => (n ? Math.round(s / n) + ' %' : '–');
-  h += '<div class="grid2"><div class="box"><h2>Tes ouvertures</h2><table class="stack"><thead><tr><th>Ouverture</th><th>Camp</th><th class="num">Parties</th><th class="num">Score</th><th class="num">Précision</th></tr></thead><tbody>' + ops.map(o => '<tr><td>' + esc(o.name) + '</td><td>' + (o.side === 'w' ? 'Blancs' : 'Noirs') + '</td><td class="num">' + o.n + '</td><td class="num">' + (o.nr ? pct(o.s, o.nr) + ' %' : '–') + '</td><td class="num">' + avg(o.accS, o.accN) + '</td></tr>').join('') + '</tbody></table></div>';
+  h += '<div class="grid2"><div class="box"><h2>Tes ouvertures</h2><table class="stack"><thead><tr><th>Ouverture</th><th>Camp</th><th class="num">Parties</th><th class="num">Score</th><th class="num">Précision</th><th class="num">Éval. au coup 10</th></tr></thead><tbody>' + ops.map(o => '<tr><td data-l="Ouverture">' + esc(o.name) + '</td><td data-l="Camp">' + (o.side === 'w' ? 'Blancs' : 'Noirs') + '</td><td class="num" data-l="Parties">' + o.n + '</td><td class="num" data-l="Score">' + (o.nr ? pct(o.s, o.nr) + ' %' : '–') + '</td><td class="num" data-l="Précision">' + avg(o.accS, o.accN) + '</td><td class="num" data-l="Éval. au coup 10">' + (o.e10N ? (o.e10S / o.e10N >= 0 ? '+' : '−') + fmt1(Math.abs(o.e10S / o.e10N / 100)) : '–') + '</td></tr>').join('') + '</tbody></table><span class="note">Éval. au coup 10 : avantage moyen (en pions, de ton point de vue) selon Stockfish après 10 coups de chaque camp.</span></div>';
   h += '<div class="box"><h2>Par cadence</h2><table class="stack"><thead><tr><th>Cadence</th><th class="num">Parties</th><th class="num">Score</th><th class="num">Précision</th><th class="num">Gaffes / partie</th></tr></thead><tbody>' + tcs.map(t => '<tr><td>' + esc(CAT_NAME[t.cat] + ' · ' + t.label) + '</td><td class="num">' + t.n + '</td><td class="num">' + (t.nr ? pct(t.s, t.nr) + ' %' : '–') + '</td><td class="num">' + avg(t.accS, t.accN) + '</td><td class="num">' + (t.an ? fmt1(t.bl / t.an) : '–') + '</td></tr>').join('') + '</tbody></table></div></div>';
+  const drills = openingDrills(games).slice(0, 5);
+  if (drills.length) h += '<div class="box"><h2>Ouvertures : les coups exacts où tu sors de la bonne voie</h2><p class="small mute">Positions que tu as eues dans plusieurs parties, avec le même camp, et où tu t\'es trompé au moins 2 fois.</p><div class="drills">' + drills.map(d => drillHtml(d, true)).join('') + '</div></div>';
   h += '<p class="note">Méthode : chaque position est évaluée par Stockfish. Un coup qui fait perdre au moins 10 / 20 / 30 points de « chances de gain » (échelle Lichess) est une imprécision / erreur / gaffe. Les causes (pièce en prise, fourchette, mat…) sont déduites de la meilleure suite calculée par Stockfish. Les habitudes d\'ouverture (dame, roque, pions, développement) sont comptées directement sur tes coups. Le classement des priorités pondère chaque partie selon son ancienneté (demi-vie ' + HALF_LIFE_DAYS + ' jours, par rapport à ta partie la plus récente) ; une tendance ↓ réduit la priorité, ↑ l\'augmente.</p>';
   el.innerHTML = h;
 }
+
+// ---------------- Faits par partie : calcul par petits morceaux (une seule fois, ensuite rangés dans la partie)
+let factsJob = 0;
+function ensureFacts(el, games, viewName, head, again) {
+  const todo = games.filter(g => g.me && !factsFresh(g));
+  if (todo.length <= 25) return true;
+  const job = ++factsJob;
+  el.innerHTML = head + '<div class="hhead"><h1>Préparation de tes parties…</h1><p id="fProg">0 / ' + todo.length + ' parties</p><p class="note">Ce calcul n\'a lieu qu\'une fois : le résultat est rangé avec tes parties.</p></div>';
+  let i = 0;
+  const step = () => {
+    if (job !== factsJob || state.view !== viewName) return;
+    const t0 = performance.now();
+    while (i < todo.length && performance.now() - t0 < 40) getFacts(todo[i++]);
+    const pr = $('fProg'); if (pr) pr.textContent = i + ' / ' + todo.length + ' parties';
+    if (i < todo.length) setTimeout(step, 0); else again();
+  };
+  setTimeout(step, 0);
+  return false;
+}
+function scopeGames() {
+  const exclBots = state.filter.cat === 'all' && !state.inclBots;
+  const all = filteredGames(true);
+  return { games: exclBots ? all.filter(g => !isBot(g)) : all, nBots: exclBots ? all.filter(isBot).length : 0 };
+}
+
+// ---------------- Positions d'ouverture où l'on se trompe souvent (texte prêt à afficher)
+function openingDrills(games) {
+  const list = openingErrors(games, getFacts);
+  const out = [];
+  for (const e of list) {
+    const ex = e.ex[0], g = state.games.get(ex.id);
+    if (!g || !g.an || !g.an.e[ex.k] || !g.an.e[ex.k].p) continue;
+    const played = new Map();
+    for (const x of e.ex) { const gg = state.games.get(x.id); if (gg) { const s = gg.moves[x.k]; played.set(s, (played.get(s) || 0) + 1); } }
+    const startTurn = g.start ? g.start.split(' ')[1] : 'w';
+    out.push({ ...e, g, k: ex.k, name: openingAt(g.moves, ex.k) || openingOf(g).name, line: g.start ? '' : lineTxt(g.moves.slice(0, ex.k), 0, 'w'), lbl: plyLabel(ex.k, startTurn), played: [...played.entries()].sort((a, b) => b[1] - a[1]), best: g.an.e[ex.k].p[0], side: g.me });
+  }
+  return out;
+}
+function drillHtml(d, withBtn) {
+  return '<div class="drill"><div><b>' + esc(d.name || 'Ouverture') + '</b> <span class="small mute">avec les ' + (d.side === 'w' ? 'blancs' : 'noirs') + '</span></div>'
+    + (d.line ? '<div class="small mono">Après ' + esc(d.line) + '</div>' : '')
+    + '<div>Tu as joué ' + d.played.map(([s, n]) => '<b>' + esc(d.lbl + ' ' + s) + '</b>' + (n > 1 ? ' (' + n + ' fois)' : '')).join(', ') + '. Stockfish : <b style="color:var(--best)">' + esc(d.lbl + ' ' + d.best) + '</b>.</div>'
+    + '<div class="small mute">Imprécision ou erreur dans ' + d.n + ' parties sur les ' + d.reach + ' où tu es arrivé ici · en moyenne, ton coup te coûtait ' + Math.max(1, Math.round(50 * d.avgD)) + ' % de chances de gain</div>'
+    + (withBtn ? '<div><button class="btn sm" data-drill="' + esc(d.h) + '">S\'entraîner sur cette position</button></div>' : '') + '</div>';
+}
+
+// ---------------- Entraînement
+const TRAIN_GROUPS = [
+  ['all', 'Tout', () => true],
+  ['safety', 'Pièces en prise', x => HANG_KINDS.includes(x.kind)],
+  ['tactic', 'Tactiques', x => TACTIC_THEMES.includes(x.theme) && x.theme !== 'mate'],
+  ['mate', 'Mats', x => x.kind === 'mateAllowed' || x.kind === 'mateMissed'],
+  ['opening', 'Ouvertures', x => x.k < 24],
+  ['review', 'À revoir', x => !!(x.st && x.st[0] > 0 && x.st[1] <= Date.now())],
+];
+const SR_DAYS = [0, 1, 3, 7, 16, 35, 90];
+const T = { group: 'all', series: null, i: 0, cur: null, results: [] };
+if (/[?&]coachtest\b/.test(location.search)) window.__coach = { T };
+const trainCtl = { el: () => $('tboard'), fen: () => (T.cur ? T.cur.fen : '8/8/8/8/8/8/8/8 w - - 0 1'), sel: null, canMove: () => !!(T.cur && T.cur.status === 'play'), onMove: m => trainMove(m), redraw: () => renderTrainBoard() };
+function trainPool(games) {
+  const P = [];
+  let newest = 0;
+  for (const g of games) { const f = getFacts(g); if (f && f.ts > newest) newest = f.ts; }
+  for (const g of games) {
+    const f = getFacts(g);
+    if (!f || !f.pz || !g.an) continue;
+    const rec = Math.pow(0.5, Math.max(0, newest - f.ts) / (HALF_LIFE_DAYS * 86400000));
+    for (const x of f.pz) {
+      const it = { gid: g.id, k: x[0], kind: x[1], theme: x[2], need: x[3], sev: x[4], t: x[5], ts: f.ts, st: g.tr && g.tr[x[0]] };
+      it.w = rec * (it.sev === 2 ? 1 : 0.7) * (it.theme === 'pos' ? 0.45 : 1);
+      P.push(it);
+    }
+  }
+  return P;
+}
+function buildSeries(P, n) {
+  const now = Date.now();
+  const due = P.filter(x => x.st && x.st[0] > 0 && x.st[1] <= now).sort((a, b) => a.st[1] - b.st[1]);
+  const fresh = P.filter(x => !x.st).sort((a, b) => b.w - a.w);
+  const out = [], per = new Map();
+  for (const x of [...due, ...fresh]) {
+    if (out.length >= n) break;
+    const c = per.get(x.gid) || 0;
+    if (c >= 2) continue;
+    per.set(x.gid, c + 1); out.push(x);
+  }
+  return out;
+}
+function startSeries(list) {
+  if (!list.length) return;
+  T.series = list.slice(); T.i = 0; T.results = [];
+  startPuzzle(T.series[0]);
+}
+function startPuzzle(x) {
+  const g = state.games.get(x.gid);
+  const ins = g && getIns(g);
+  if (!ins || !g.an.e[x.k] || !g.an.e[x.k].p) { nextPuzzle(); return; }
+  const fen = ins.pos[x.k].fen;
+  const outs = playSans(fen, g.an.e[x.k].p, 8);
+  T.cur = { x, g, ins, k: x.k, me: ins.pos[x.k].turn, outs, need: Math.max(1, Math.min(x.need, Math.ceil(outs.length / 2))), step: 0, fen, last: ins.mv[x.k - 1] || null, hint: 0, status: 'play', tries: 0, wrong: null, note: '', res: null, alt: false, base: { fen, last: ins.mv[x.k - 1] || null } };
+  trainCtl.sel = null;
+  renderTrain();
+}
+function nextPuzzle() {
+  T.i++;
+  if (T.series && T.i < T.series.length) startPuzzle(T.series[T.i]);
+  else { T.cur = null; T.done = true; renderTrain(); }
+}
+async function trainMove(m) {
+  const C = T.cur; if (!C || C.status !== 'play') return;
+  trainCtl.sel = null;
+  const exp = C.outs[C.step];
+  if (exp && m.from === exp.from && m.to === exp.to && (m.promotion || '') === (exp.promotion || '')) {
+    C.fen = m.after; C.last = m; C.step++; C.wrong = null;
+    const mine = (C.step + 1) / 2;
+    if (mine >= C.need || C.step >= C.outs.length || m.san.endsWith('#')) { finishPuzzle(true); return; }
+    C.status = 'reply'; C.note = 'Bien vu ! L\'adversaire répond…';
+    renderTrain();
+    setTimeout(() => {
+      if (T.cur !== C) return;
+      const r = C.outs[C.step]; C.fen = r.after; C.last = r; C.step++;
+      C.base = { fen: C.fen, last: r };
+      C.status = 'play'; C.note = 'L\'adversaire a joué ' + r.san + '. À toi : trouve la suite.';
+      renderTrain();
+    }, 550);
+    return;
+  }
+  // autre coup : Stockfish vérifie s'il vaut le coup attendu
+  C.status = 'check'; C.fen = m.after; C.last = m; C.note = '';
+  renderTrain();
+  let e = terminalEval(m.after);
+  if (!e) { const ln = await live.evalOnce(m.after, 14); e = ln && ln.e; }
+  if (T.cur !== C) return;
+  const ref = C.g.an.e[C.k], s = C.me === 'w' ? 1 : -1;
+  const thr = TACTIC_THEMES.includes(C.x.theme) ? 0.05 : 0.08;
+  if (e && (s * wcOf(ref) - s * wcOf(e) < thr || (mateFor(ref, C.me) && mateFor(e, C.me)))) { C.alt = true; finishPuzzle(true); return; }
+  C.status = 'wrong'; C.tries++; C.wrong = { san: m.san, e };
+  renderTrain();
+}
+function trainRetry() { const C = T.cur; if (!C) return; C.fen = C.base.fen; C.last = C.base.last; C.status = 'play'; C.wrong = null; renderTrain(); }
+function trainHint() { const C = T.cur; if (!C || C.status !== 'play') return; C.hint = Math.min(2, C.hint + 1); renderTrain(); }
+function trainSolution() {
+  const C = T.cur; if (!C || C.status === 'done') return;
+  C.hint = 3; C.fen = C.base.fen; C.last = C.base.last; C.wrong = null; C.status = 'show';
+  renderTrain();
+  const end = Math.min(C.outs.length, C.need * 2 - 1);
+  const tick = () => {
+    if (T.cur !== C) return;
+    if (C.step >= end) { finishPuzzle(false); return; }
+    const mv = C.outs[C.step]; C.fen = mv.after; C.last = mv; C.step++;
+    renderTrainBoard();
+    setTimeout(tick, 750);
+  };
+  setTimeout(tick, 600);
+}
+function finishPuzzle(ok) {
+  const C = T.cur; if (!C) return;
+  C.status = 'done';
+  C.res = ok ? (C.tries === 0 && C.hint === 0 ? 'clean' : 'helped') : 'fail';
+  T.results.push({ x: C.x, res: C.res });
+  recordTrain(C.x, C.res);
+  if (C.res === 'fail' && T.series && !C.x.requeued && T.series.length < 30) T.series.push({ ...C.x, requeued: true });
+  renderTrain();
+}
+function recordTrain(x, res) {
+  const g = state.games.get(x.gid); if (!g) return;
+  const now = Date.now(), DAY = 86400000;
+  const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
+  const st = Array.isArray(tr[x.k]) ? tr[x.k].slice() : [0, 0, 0, 0];
+  st[2]++;
+  if (res === 'clean') { st[3]++; st[0] = Math.min(SR_DAYS.length - 1, st[0] + 1); st[1] = now + SR_DAYS[st[0]] * DAY; }
+  else if (res === 'helped') { st[0] = Math.max(1, st[0]); st[1] = now + DAY; }
+  else { st[0] = 1; st[1] = now + DAY; }
+  tr[x.k] = st; x.st = st;
+  g.upd = now; state.games.touch(g.id); pushGame(g); saveLocal(); scheduleFile();
+}
+function renderTrainBoard() {
+  const C = T.cur, el = $('tboard'); if (!el || !C) return;
+  const mark = [];
+  const exp = C.outs[C.step];
+  if (C.hint >= 2 && C.status === 'play' && exp) mark.push(exp.from);
+  el.innerHTML = boardHtml({ fen: C.fen, last: C.last, sel: trainCtl.sel, flip: C.me === 'b', mark });
+  const list = [];
+  if (C.status === 'show' && exp) list.push([exp.from + exp.to, 'g', 0.85]);
+  if (C.status === 'done' && !C.alt && C.res !== 'fail') { /* la solution vient d'être jouée */ }
+  el.querySelector('.arrows').innerHTML = arrowsSvg(list, C.me === 'b', 'ta');
+}
+const RES_TXT = { clean: ['Réussi du premier coup', 'best'], helped: ['Réussi avec aide', 'inaccuracy'], fail: ['À revoir', 'blunder'] };
+function puzzleCard(C) {
+  const g = C.g, x = C.x, opp = g.me === 'w' ? g.h.Black : g.h.White, tc = cadOf(g);
+  const startTurn = C.ins.pos[0].turn;
+  const ctx = (dateFr(g) ? dateFr(g) + ' · ' : '') + CAT_NAME[tc.cat] + ' ' + tc.label + ' · contre ' + (opp || '?');
+  const n = T.series ? T.series.length : 1;
+  let h = '<h2>Exercice ' + (T.i + 1) + ' / ' + n + ' <span class="badge ' + (x.sev === 2 ? 'blunder' : 'mistake') + '">' + (x.sev === 2 ? 'Gaffe dans ta partie' : 'Erreur dans ta partie') + '</span></h2>';
+  h += '<p class="small mute">' + esc(ctx) + ' · coup ' + esc(plyLabel(C.k, startTurn).replace(/[.…]$/, '')) + '</p>';
+  if (C.status !== 'done') {
+    const prev = C.ins.mv[C.k - 1];
+    if (C.step === 0) h += '<p>' + (prev ? 'L\'adversaire vient de jouer <b>' + esc(prev.san) + '</b>. ' : '') + 'Les ' + (C.me === 'w' ? 'blancs' : 'noirs') + ' jouent : <b>trouve le meilleur coup</b>' + (C.need > 1 ? ' (' + C.need + ' coups à trouver)' : '') + '.</p>';
+    if (C.note) h += '<p class="ok-msg">' + esc(C.note) + '</p>';
+    if (C.status === 'check') h += '<p class="mute">Stockfish vérifie ' + esc(C.last.san) + '…</p>';
+    if (C.status === 'wrong') h += '<p class="why mistake"><b>Pas ça.</b> ' + (C.wrong.e ? 'Après ' + esc(C.wrong.san) + ', l\'évaluation passe à ' + esc(evalText(C.wrong.e)) + ' (contre ' + esc(evalText(g.an.e[C.k])) + ' avec le meilleur coup).' : 'Ce coup n\'est pas le bon.') + '</p>';
+    if (C.hint >= 1) h += '<p class="hint">💡 ' + esc(THEME_HINT[x.theme] ? THEME_HINT[x.theme](mateFor(g.an.e[C.k], C.me), x.kind) : '') + (C.hint >= 2 ? ' La pièce à jouer est signalée sur l\'échiquier.' : '') + '</p>';
+    h += '<div class="row">';
+    if (C.status === 'wrong') h += '<button class="btn sm pri" data-tr="retry">Réessayer</button>';
+    if (C.status === 'play' && C.hint < 2) h += '<button class="btn sm" data-tr="hint">' + (C.hint ? 'Autre indice' : 'Indice') + '</button>';
+    if (C.status === 'play' || C.status === 'wrong') h += '<button class="btn sm" data-tr="solution">Voir la solution</button><button class="btn sm" data-tr="skip">Passer</button>';
+    h += '<button class="btn sm" data-tr="quit">Quitter la série</button></div>';
+    h += '<details class="method"' + (C.hint || C.tries ? ' open' : '') + '><summary>Avant de jouer : les 3 questions</summary><ol>' + QUESTIONS.map(q => '<li>' + esc(q) + '</li>').join('') + '</ol></details>';
+    return h;
+  }
+  // terminé : verdict + explication
+  const [rt, rc] = RES_TXT[C.res];
+  h += '<p class="verdict ' + rc + '"><b>' + rt + '.</b> ' + (C.alt ? 'Ton coup ' + esc(C.last.san) + ' est aussi bon que la solution de Stockfish.' : C.res === 'fail' ? 'Voici la solution.' : 'C\'est la solution de Stockfish.') + '</p>';
+  let D = { kind: x.kind };
+  try { D = errDetail(g, C.ins, C.k); } catch (e) { /* garde le type stocké */ }
+  const line = g.an.e[C.k].p || [];
+  h += '<div class="expl"><h3>Dans ta partie</h3><p>' + esc(playedText(g, C.ins, C.k, D)) + '</p>';
+  const ct = clockText(g, C.ins, C.k);
+  if (ct) h += '<p class="small">' + esc(ct) + '</p>';
+  if (x.drill) h += '<p class="small">Tu es arrivé dans cette position ' + x.drill.reach + ' fois et tu t\'es trompé ' + x.drill.n + ' fois : ' + esc(x.drill.played.map(([s, n]) => s + (n > 1 ? ' (' + n + ')' : '')).join(', ')) + '.</p>';
+  h += '<h3>Le bon coup</h3><p>' + esc(bestText(g, C.ins, C.k)) + '</p>' + (line.length > 1 ? '<p class="small mute">Suite de Stockfish : ' + esc(lineTxt(line.slice(0, 6), C.k, startTurn)) + '</p>' : '');
+  const q = KIND_Q[D.kind] || 0;
+  h += '<h3>À retenir</h3><p>' + esc(RULE[D.kind] || RULE.positional) + '</p><p class="small">' + esc(cadTip(tc.cat, D.kind)) + '</p>';
+  if (q) h += '<p class="small mute">La question qui t\'aurait évité l\'erreur : n°' + q + ', « ' + esc(QUESTIONS[q - 1]) + ' »</p>';
+  h += '</div><div class="row"><button class="btn sm pri" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button><button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
+  return h;
+}
+function renderTrain() {
+  const el = $('v-train');
+  if (!el) return;
+  if (!state.openingsReady) { el.innerHTML = '<div class="hhead"><h1>Chargement…</h1></div>'; return; }
+  if (T.cur) {
+    if (!$('tboard') || !el.querySelector('.tstage')) {
+      el.innerHTML = '<div class="tstage"><div><div class="board" id="tboard"></div><p class="small mute tlegend">Clique ou glisse une pièce pour jouer.</p></div><div class="mcard tcard" id="tcard" aria-live="polite"></div></div>';
+      wireBoardCtl(trainCtl);
+    }
+    renderTrainBoard();
+    $('tcard').innerHTML = puzzleCard(T.cur);
+    return;
+  }
+  const { games, nBots } = scopeGames();
+  const head = '';
+  if (!ensureFacts(el, games, 'train', head, renderTrain)) return;
+  const P = trainPool(games);
+  const now = Date.now();
+  const due = P.filter(x => x.st && x.st[0] > 0 && x.st[1] <= now).length;
+  const mastered = P.filter(x => x.st && x.st[0] >= 3).length;
+  const tried = P.filter(x => x.st && x.st[2] > 0);
+  const okFirst = tried.reduce((a, x) => a + x.st[3], 0), att = tried.reduce((a, x) => a + x.st[2], 0);
+  let h = '';
+  if (T.done && T.results.length) {
+    const c = { clean: 0, helped: 0, fail: 0 };
+    for (const r of T.results) c[r.res]++;
+    const missed = {};
+    for (const r of T.results) if (r.res !== 'clean') missed[KIND_NAME[r.x.kind]] = (missed[KIND_NAME[r.x.kind]] || 0) + 1;
+    const mk = Object.entries(missed).sort((a, b) => b[1] - a[1]);
+    h += '<div class="box done-box"><h2>Série terminée</h2><p><b>' + c.clean + '</b> du premier coup · <b>' + c.helped + '</b> avec aide · <b>' + c.fail + '</b> à revoir</p>' + (mk.length ? '<p class="small">Ce qui t\'a posé problème : ' + esc(mk.map(([k, n]) => k.toLowerCase() + (n > 1 ? ' (' + n + ')' : '')).join(', ')) + '. Ces positions reviendront dans les prochains jours.</p>' : '<p class="small">Parfait. Ces positions reviendront plus tard pour vérifier que c\'est acquis.</p>') + '</div>';
+  }
+  h += '<div class="hhead"><h1>Entraînement sur tes parties</h1><p>Des positions de tes propres parties où tu t\'es trompé. Trouve le bon coup, puis lis ce qui s\'est passé et ce qu\'il faut retenir. Une position ratée revient le lendemain, puis de plus en plus espacée quand tu la réussis : c\'est ce qui la fait rentrer en mémoire.' + (nBots ? ' Parties contre des bots exclues.' : '') + ' Le filtre de cadence en haut s\'applique aussi ici.</p></div>';
+  h += '<div class="kpis"><div class="kpi"><b>' + P.length + '</b><span>Positions tirées de tes parties</span></div><div class="kpi"><b>' + due + '</b><span>À revoir aujourd\'hui</span></div><div class="kpi"><b>' + mastered + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div><div class="kpi"><b>' + (att ? pct(okFirst, att) + ' %' : '–') + '</b><span>Réussite du premier coup</span></div></div>';
+  h += '<div class="box"><h2>Choisis un thème</h2><div class="row" role="group" aria-label="Thème">' + TRAIN_GROUPS.map(([id, lbl, fn]) => { const nn = P.filter(fn).length; return '<button class="cad" data-tgroup="' + id + '" aria-pressed="' + (T.group === id) + '"' + (nn ? '' : ' disabled') + '>' + lbl + '<span>' + nn + '</span></button>'; }).join('') + '</div>';
+  const grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0];
+  const avail = P.filter(grp[2]);
+  h += '<div class="row"><button class="btn pri" data-tr="start"' + (avail.length ? '' : ' disabled') + '>Commencer une série de ' + Math.min(10, avail.length || 10) + '</button><span class="small mute">Les positions à revoir passent en premier, puis les plus récentes et les plus coûteuses.</span></div></div>';
+  const drills = openingDrills(games).slice(0, 6);
+  if (drills.length) h += '<div class="box"><h2>Ouvertures : les positions où tu te trompes souvent</h2><p class="small mute">Même position, même camp, et une imprécision ou une erreur dans au moins 2 parties.</p><div class="drills">' + drills.map(d => drillHtml(d, true)).join('') + '</div>' + (drills.length > 1 ? '<div><button class="btn sm" data-tr="drills">S\'entraîner sur ces ' + drills.length + ' positions</button></div>' : '') + '</div>';
+  h += '<p class="note">Comment c\'est vérifié : la position et la bonne suite viennent de l\'analyse Stockfish de ta partie. Si tu joues un autre coup, Stockfish l\'évalue : il est accepté s\'il est presque aussi bon que la solution (quelques % de chances de gain d\'écart au plus). Les explications sont déduites de la suite de Stockfish et vérifiées sur l\'échiquier.</p>';
+  el.innerHTML = h;
+  T.lastDrills = drills; T.lastPool = P;
+}
+function drillItem(d) {
+  const f = getFacts(d.g);
+  const pz = f && f.pz ? f.pz.find(x => x[0] === d.k) : null;
+  return { gid: d.g.id, k: d.k, kind: pz ? pz[1] : 'positional', theme: pz ? pz[2] : 'pos', need: pz ? pz[3] : 1, sev: pz ? pz[4] : 1, t: -1, ts: f ? f.ts : 0, st: d.g.tr && d.g.tr[d.k], drill: { n: d.n, reach: d.reach, played: d.played } };
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button');
+  if (!t) return;
+  if (t.dataset.tgroup) { T.group = t.dataset.tgroup; renderTrain(); return; }
+  if (t.dataset.drill) {
+    const d = (T.lastDrills || []).find(x => x.h === t.dataset.drill) || openingDrills(scopeGames().games).find(x => x.h === t.dataset.drill);
+    if (d) { if (state.view !== 'train') setView('train'); T.done = false; startSeries([drillItem(d)]); }
+    return;
+  }
+  if (t.dataset.trainGroup) { T.group = t.dataset.trainGroup; T.cur = null; T.done = false; setView('train'); return; }
+  const a = t.dataset.tr;
+  if (!a) return;
+  if (a === 'start') { const grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0]; T.done = false; startSeries(buildSeries((T.lastPool || trainPool(scopeGames().games)).filter(grp[2]), 10)); }
+  else if (a === 'drills') { T.done = false; startSeries((T.lastDrills || []).map(drillItem)); }
+  else if (a === 'hint') trainHint();
+  else if (a === 'solution') trainSolution();
+  else if (a === 'retry') trainRetry();
+  else if (a === 'skip' || a === 'next') nextPuzzle();
+  else if (a === 'quit') { T.cur = null; T.series = null; T.done = T.results.length > 0; renderTrain(); }
+});
 
 // ---------------- Rendu : import et sauvegarde
 function renderSettings() {
@@ -2132,17 +2830,20 @@ function setView(v) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.view === v);
   $('v-games').classList.toggle('hide', v !== 'games');
   $('v-habits').classList.toggle('hide', v !== 'habits');
+  $('v-train').classList.toggle('hide', v !== 'train');
   $('v-import').classList.toggle('hide', v !== 'import');
   $('cadbar').classList.toggle('hide', v === 'import');
   if (v === 'habits') renderHabits();
+  if (v === 'train') renderTrain();
   if (v === 'games') { renderList(); renderViewer(); }
-  if (v === 'import') { renderSettings(); renderLayers(); }
+  if (v === 'import') { renderSettings(); renderLayers(); renderLastGame(); }
 }
 function renderAll() {
   renderStatus(); renderBanners(); renderCadBar();
   if (state.view === 'games') { if (state.cur && !state.games.has(state.cur)) state.cur = null; renderList(); renderViewer(); }
   else if (state.view === 'habits') renderHabits();
-  else { renderLayers(); }
+  else if (state.view === 'train') { if (!T.cur) renderTrain(); }
+  else { renderLayers(); renderLastGame(); }
 }
 
 // Pas à pas : dans une variante on avance / recule dans la variante ; au début de la variante on revient à la partie.
@@ -2163,8 +2864,8 @@ document.addEventListener('click', async ev => {
   if (!t) return;
   if (t.dataset.view) { setView(t.dataset.view); return; }
   if (t.dataset.period) { state.period = t.dataset.period; renderHabits(); return; }
-  if (t.dataset.bots) { state.inclBots = !state.inclBots; renderHabits(); return; }
-  if (t.dataset.cat) { state.filter = { cat: t.dataset.cat, key: t.dataset.key || null }; renderCadBar(); if (state.view === 'habits') renderHabits(); else renderList(); return; }
+  if (t.dataset.bots) { state.inclBots = !state.inclBots; if (state.view === 'train') renderTrain(); else renderHabits(); return; }
+  if (t.dataset.cat) { state.filter = { cat: t.dataset.cat, key: t.dataset.key || null }; renderCadBar(); if (state.view === 'habits') renderHabits(); else if (state.view === 'train') { if (!T.cur) renderTrain(); } else renderList(); return; }
   if (t.classList.contains('gi')) { selectGame(t.dataset.id); return; }
   if (t.dataset.goto) { setView('games'); selectGame(t.dataset.goto); if (+t.dataset.ply) { exitVar(); state.ply = +t.dataset.ply; renderPly(); } return; }
   if (t.dataset.ply != null && (t.classList.contains('mv') || t.classList.contains('moment'))) { exitVar(); state.ply = +t.dataset.ply; renderPly(); return; }
@@ -2189,6 +2890,7 @@ document.addEventListener('click', async ev => {
   if (!a) return;
   const g = state.games.get(state.cur);
   if (a === 'goImport') setView('import');
+  else if (a === 'closeImp') { state.impNote = null; renderBanners(); }
   else if (a === 'first') { exitVar(); state.ply = 0; renderPly(); }
   else if (a === 'prev') navStep(-1);
   else if (a === 'next') navStep(1);
@@ -2241,6 +2943,7 @@ $('fileIn').addEventListener('change', async e => {
   }
   if (text.trim()) { const r = importText(text); r.errs.push(...errs); afterImport(r); if (restored) flash('impMsg', restored + ' partie(s) restaurée(s). ' + $('impMsg').textContent, 'ok'); }
   else flash('impMsg', restored ? restored + ' partie(s) restaurée(s) depuis la sauvegarde.' : (errs.join(' ') || 'Aucune nouvelle partie dans ce fichier.'), restored ? 'ok' : 'err');
+  renderLastGame();
 });
 addEventListener('claude:export', e => { try { e.detail.setRows('#glist', filteredGames(true).map(g => ({ Date: dateFr(g), Blancs: g.h.White || '', Noirs: g.h.Black || '', Résultat: g.h.Result || '', Cadence: cadOf(g).label, Ouverture: openingOf(g).name, 'Ma précision': g.an && g.an.sum && g.me ? String(g.me === 'w' ? g.an.sum.aw : g.an.sum.ab) : '', Lien: String(g.h.Link || '').startsWith('https://') ? g.h.Link : '' }))); } catch (er) { /* ignore */ } });
 
