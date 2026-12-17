@@ -107,6 +107,21 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
   .cf,.cr{position:absolute;font-size:2.1cqw;font-weight:700;z-index:1}.cf{right:4%;bottom:2%}.cr{left:4%;top:2%}
   .sq.l .cf,.sq.l .cr{color:var(--sq-d)}.sq.d .cf,.sq.d .cr{color:var(--sq-l)}
   .arrows{position:absolute;inset:0;pointer-events:none;z-index:2}
+  .board{touch-action:none;cursor:pointer}
+  .sq.sel::before{content:"";position:absolute;inset:0;background:rgba(40,120,60,.45)}
+  .sq.tg::after{content:"";position:absolute;width:30%;height:30%;left:35%;top:35%;border-radius:50%;background:rgba(20,40,20,.35);z-index:3;pointer-events:none}
+  .sq.tgc::after{content:"";position:absolute;inset:4%;border-radius:50%;border:6px solid rgba(20,40,20,.35);z-index:3;pointer-events:none}
+  .pc.ghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-55%);font-size:48px}
+  .promo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;gap:6px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  .promo button{font-size:40px;line-height:1;width:56px;height:56px;border-radius:8px;border:1px solid var(--line);background:var(--sq-l)}
+  .live{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;background:var(--card)}
+  .lhead{display:flex;justify-content:space-between;align-items:center;gap:8px}.lhead label{display:flex;gap:6px;align-items:center}
+  .lline{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:baseline}
+  .lev{font-weight:800;font-size:14px;text-align:center;border-radius:6px;padding:2px 0}.lev.pos{background:#f2f2f2;color:#222}.lev.neg{background:#333;color:#eee}
+  .lmoves,.varline{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:baseline;font-size:14px}
+  .lm{border:0;background:transparent;border-radius:4px;padding:3px 5px;font-weight:600;min-height:30px}.lm:hover{background:var(--panel)}.lm.on{background:var(--ink);color:var(--bg)}
+  .mv.vbase{outline:2px dashed var(--acc);outline-offset:-2px}
+  .ok-msg{border-left:3px solid var(--best);padding-left:10px}
   .ebar{position:relative;border-radius:4px;overflow:hidden;background:#2b2b2b}
   .ebar div{position:absolute;left:0;right:0;bottom:0;background:#f2f2f2;transition:height .35s}
   .ebar.flip div{top:0;bottom:auto}
@@ -906,7 +921,7 @@ class TrackedMap extends Map {
   touch(k) { if (this.dirty && this.has(k)) this.dirty.add(k); }
 }
 function newGames() { const m = new TrackedMap(); m.dirty = new Set(); m.gone = new Set(); return m; }
-const state = { games: newGames(), synced: new Set(), settings: { names: [], depth: 16, autoAnalyze: true, autoBackup: true }, db: null, dbState: 'wait', filter: { cat: 'all', key: null }, view: 'games', cur: null, ply: 0, flip: false, q: [], running: null, search: '', period: 'all', engineErr: null, file: { on: false, state: 'none', at: 0, err: null, path: '' }, desk: null, dl: null, install: null, confirmDel: false };
+const state = { games: newGames(), synced: new Set(), settings: { names: [], depth: 16, autoAnalyze: true, autoBackup: true }, db: null, dbState: 'wait', filter: { cat: 'all', key: null }, view: 'games', cur: null, ply: 0, flip: false, q: [], running: null, search: '', period: 'all', engineErr: null, var: null, sel: null, live: true, file: { on: false, state: 'none', at: 0, err: null, path: '' }, desk: null, dl: null, install: null, confirmDel: false };
 const insCache = new Map();
 const factsCache = new Map();
 function getIns(g) {
@@ -1522,6 +1537,7 @@ let view = null; // {id, pos, mv, ins}
 function selectGame(id) {
   if (!state.games.has(id)) return;
   state.cur = id; state.confirmDel = false;
+  exitVar(); liveRes = null;
   const g = state.games.get(id);
   state.flip = g.me === 'b';
   state.ply = 0;
@@ -1572,9 +1588,10 @@ function renderViewer() {
   }
   h += '<div class="stage"><div><div class="bcol"><div class="ebar' + (state.flip ? ' flip' : '') + '" id="ebar"></div><div class="board" id="board" aria-label="Échiquier"></div></div>';
   h += '<div class="nav"><button class="btn" data-act="first" aria-label="Début">⏮</button><button class="btn" data-act="prev" aria-label="Coup précédent">◀</button><button class="btn" data-act="next" aria-label="Coup suivant">▶</button><button class="btn" data-act="last" aria-label="Fin">⏭</button>' + (v.ins ? '<button class="btn" data-act="nextErr">Prochaine erreur ▸</button>' : '') + '</div></div>';
-  h += '<div class="pcol"><div class="mcard" id="mcard" aria-live="polite"></div><div class="moves" id="moves"></div></div></div>';
+  h += '<div class="pcol"><div class="mcard" id="mcard" aria-live="polite"></div><div class="live" id="live"></div><div class="moves" id="moves"></div></div></div>';
   if (v.ins) h += '<svg class="graph" id="graph" role="img" aria-label="Courbe d\'évaluation"></svg>' + summaryHtml(g, v.ins);
   el.innerHTML = h;
+  wireBoard();
   renderMoves(); renderPly();
   if (v.ins) drawGraph();
 }
@@ -1615,44 +1632,341 @@ function renderMoves() {
   $('moves').innerHTML = h;
 }
 function sqXY(sq, flip) { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return flip ? [7 - f + 0.5, r + 0.5] : [f + 0.5, 7 - r + 0.5]; }
-function renderPly() {
-  const g = state.games.get(state.cur), v = view;
-  if (!g || !v || v.broken) return;
-  const n = g.moves.length;
-  state.ply = Math.max(0, Math.min(n, state.ply));
+
+// ---------------- Position affichée : partie, ou variante jouée à la main (exploration / réessai)
+// state.var = { base, mvs: [coups chess.js], fens: [fen de base, ...], idx, mode: 'explore' | 'retry', k, result }
+function dispPos() {
+  const v = view, V = state.var;
+  if (V) return { fen: V.fens[V.idx], last: V.idx > 0 ? V.mvs[V.idx - 1] : (V.base > 0 ? v.mv[V.base - 1] : null), absPly: V.base + V.idx };
   const P = v.pos[state.ply];
-  const last = state.ply > 0 ? v.mv[state.ply - 1] : null;
-  const p = v.ins && state.ply > 0 ? v.ins.plies[state.ply - 1] : null;
-  const E = g.an && g.an.e;
-  // échiquier
-  const rows = P.fen.split(' ')[0].split('/');
+  return { fen: P.fen, last: state.ply > 0 ? v.mv[state.ply - 1] : null, absPly: state.ply };
+}
+function exitVar() { state.var = null; state.sel = null; }
+function whiteEval(score, fen) {
+  // score UCI (point de vue du camp au trait) → évaluation côté blancs, comme dans l'analyse
+  const sgn = fen.split(' ')[1] === 'w' ? 1 : -1;
+  if (!score) return null;
+  if (score.type === 'mate') return score.v === 0 ? { m: 0, w: -sgn } : { m: score.v * sgn };
+  return { c: score.v * sgn };
+}
+function terminalEval(fen) {
+  const ch = new Chess(fen);
+  if (ch.isCheckmate()) return { m: 0, w: ch.turn() === 'w' ? -1 : 1 };
+  if (ch.isStalemate() || ch.isInsufficientMaterial()) return { c: 0 };
+  return null;
+}
+
+// ---------------- Stockfish « en direct » (2e moteur, 3 meilleures lignes) pour la position affichée
+class LiveEngine {
+  // Une seule recherche à la fois : on attend le « bestmove » de la recherche arrêtée avant d'envoyer la suivante
+  // (Stockfish WASM mono-thread plante si on lui envoie une position pendant qu'il cherche).
+  constructor() { this.w = null; this.ready = null; this.busy = false; this.stopSent = false; this.searchJob = null; this.job = null; this.pending = null; }
+  start() {
+    if (this.ready) return this.ready;
+    this.ready = new Promise((res, rej) => {
+      let w;
+      try { w = new Worker('./stockfish-18-lite-single.js'); } catch (e) { rej(e); return; }
+      this.w = w;
+      let ok = false;
+      w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (!ok) rej(new Error('Stockfish indisponible')); else this.crash(); };
+      w.onmessage = ev => {
+        const l = String(ev.data);
+        if (l === 'uciok') { w.postMessage('setoption name Hash value 16'); w.postMessage('setoption name MultiPV value 3'); w.postMessage('isready'); }
+        else if (l === 'readyok' && !ok) { ok = true; w.onmessage = e2 => this.onLine(String(e2.data)); res(); }
+      };
+      w.postMessage('uci');
+    });
+    this.ready.catch(() => { this.ready = null; this.w = null; });
+    return this.ready;
+  }
+  crash() {
+    // le moteur a planté : on le jette, le prochain calcul en relance un neuf
+    try { this.w && this.w.terminate(); } catch (e) { /* ignore */ }
+    this.w = null; this.ready = null; this.busy = false; this.stopSent = false; this.searchJob = null;
+    const j = this.pending || this.job; this.pending = null;
+    if (j && !j.done) this.go(j);
+  }
+  async go(job) {
+    try { await this.start(); } catch (e) { if (this.job === job) { this.job = null; job.cb(job, null); } return; }
+    if (this.job !== job || job.done) return;
+    if (this.busy) { this.pending = job; return; }
+    this.busy = true; this.stopSent = false; this.searchJob = job;
+    this.w.postMessage('position fen ' + job.fen);
+    this.w.postMessage('go depth ' + job.depth0);
+  }
+  onLine(l) {
+    if (l.startsWith('bestmove')) {
+      const j = this.searchJob;
+      this.busy = false; this.stopSent = false; this.searchJob = null;
+      if (j && j === this.job && !j.done) { j.done = true; j.cb(j, true); }
+      if (this.pending) { const p = this.pending; this.pending = null; this.go(p); }
+      return;
+    }
+    const j = this.searchJob;
+    if (!j || j !== this.job || j.done || !l.startsWith('info ') || !l.includes(' pv ') || / (upper|lower)bound/.test(l)) return;
+    const mp = +(l.match(/ multipv (\d+)/) || [0, 1])[1];
+    const sc = l.match(/ score (cp|mate) (-?\d+)/), d = l.match(/ depth (\d+)/), pv = l.match(/ pv (.+)$/);
+    if (!sc || !pv) return;
+    j.lines[mp - 1] = { d: +(d ? d[1] : 0), e: whiteEval({ type: sc[1], v: +sc[2] }, j.fen), pv: pv[1].trim().split(/\s+/).slice(0, 12) };
+    j.depth = Math.max(j.depth, +(d ? d[1] : 0));
+    const now = performance.now();
+    if (now - j.t > 120) { j.t = now; j.cb(j, false); }
+  }
+  analyze(fen, depth, cb, show = true) {
+    this.stop();
+    const job = { fen, depth0: depth, lines: [], depth: 0, t: 0, cb, done: false, show };
+    this.job = job;
+    this.go(job);
+    return job;
+  }
+  evalOnce(fen, depth) { return new Promise(res => { this.analyze(fen, depth, (j, fin) => { if (fin !== false) res(fin ? (j.lines[0] || null) : null); }, false); }); }
+  stop() {
+    if (this.busy && !this.stopSent && this.w) { this.w.postMessage('stop'); this.stopSent = true; }
+    this.pending = null;
+    const j = this.job; this.job = null;
+    if (j && !j.done) { j.done = true; j.cb(j, null); }
+  }
+}
+const live = new LiveEngine();
+let liveTimer = null, liveRes = null;
+function scheduleLive() {
+  clearTimeout(liveTimer);
+  const V = state.var;
+  if (!state.live || state.view !== 'games' || !view || view.broken || (V && V.mode === 'retry' && !V.result)) { liveRes = null; if (live.job && live.job.show) live.stop(); renderLive(); return; }
+  if (V && V.mode === 'retry' && V.result.pending) { liveRes = null; renderLive(); return; } // Stockfish vérifie le coup proposé
+  const fen = dispPos().fen;
+  if ((liveRes && liveRes.fen === fen) || (live.job && live.job.show && !live.job.done && live.job.fen === fen)) { renderLive(); return; }
+  liveRes = null;
+  const term = terminalEval(fen);
+  if (term) { live.stop(); liveRes = { fen, term }; renderLive(); return; }
+  renderLive();
+  liveTimer = setTimeout(() => {
+    live.analyze(fen, 18, (j, fin) => {
+      if (fin === null || dispPos().fen !== j.fen) return;
+      liveRes = { fen: j.fen, lines: j.lines.filter(Boolean), depth: j.depth, done: fin };
+      renderLive(); renderEvalBar(); drawArrows();
+    });
+  }, 150);
+}
+
+// ---------------- Rendu de l'échiquier (cliquer ou glisser une pièce pour jouer)
+function renderBoard() {
+  const dp = dispPos();
+  const ch = new Chess(dp.fen);
+  const rows = dp.fen.split(' ')[0].split('/');
   const grid = [];
   for (const row of rows) for (const c of row) { if (/\d/.test(c)) for (let i = 0; i < +c; i++) grid.push(null); else grid.push(c); }
-  let kingSq = null;
-  if (P.check) { const ch = new Chess(P.fen); kingSq = ch.findPiece({ type: 'k', color: P.turn })[0]; }
+  const kingSq = ch.inCheck() ? ch.findPiece({ type: 'k', color: ch.turn() })[0] : null;
+  const targets = state.sel ? ch.moves({ square: state.sel, verbose: true }) : [];
+  const tg = new Map(targets.map(m => [m.to, !!m.captured]));
   let h = '';
   for (let i = 0; i < 64; i++) {
     const idx = state.flip ? 63 - i : i;
     const r = Math.floor(idx / 8), f = idx % 8;
     const sq = 'abcdefgh'[f] + (8 - r);
     const pc = grid[idx];
-    const hl = last && (last.from === sq || last.to === sq);
+    const hl = dp.last && (dp.last.from === sq || dp.last.to === sq);
     const vr = Math.floor(i / 8), vf = i % 8;
-    h += '<div class="sq ' + ((r + f) % 2 === 0 ? 'l' : 'd') + (hl ? ' hl' : '') + (sq === kingSq ? ' ck' : '') + '">' + (pc ? '<span class="pc ' + (pc === pc.toUpperCase() ? 'w' : 'b') + '">' + GLYPH[pc.toLowerCase()] + '</span>' : '') + (vr === 7 ? '<span class="cf">' + sq[0] + '</span>' : '') + (vf === 0 ? '<span class="cr">' + sq[1] + '</span>' : '') + '</div>';
+    const cls = 'sq ' + ((r + f) % 2 === 0 ? 'l' : 'd') + (hl ? ' hl' : '') + (sq === kingSq ? ' ck' : '') + (state.sel === sq ? ' sel' : '') + (tg.has(sq) ? (tg.get(sq) ? ' tgc' : ' tg') : '');
+    h += '<div class="' + cls + '" data-sq="' + sq + '">' + (pc ? '<span class="pc ' + (pc === pc.toUpperCase() ? 'w' : 'b') + '">' + GLYPH[pc.toLowerCase()] + '</span>' : '') + (vr === 7 ? '<span class="cf">' + sq[0] + '</span>' : '') + (vf === 0 ? '<span class="cr">' + sq[1] + '</span>' : '') + '</div>';
   }
-  // flèche du meilleur coup (alternative au coup joué)
-  let arrows = '';
-  const arrow = (uci, color) => { const [x1, y1] = sqXY(uci.slice(0, 2), state.flip), [x2, y2] = sqXY(uci.slice(2, 4), state.flip); const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1; const ex = x2 - dx / L * 0.32, ey = y2 - dy / L * 0.32; return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + ex + '" y2="' + ey + '" stroke="' + color + '" stroke-width="0.17" stroke-linecap="round" marker-end="url(#ah-' + (color === '#249a57' ? 'g' : 'b') + ')" opacity="0.85"/>'; };
-  if (p && E && E[state.ply - 1] && E[state.ply - 1].b && p.cls !== 'best') arrows += arrow(E[state.ply - 1].b, '#249a57');
-  $('board').innerHTML = h + '<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"><defs><marker id="ah-g" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#249a57"/></marker><marker id="ah-b" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6bff"/></marker></defs>' + arrows + '</svg>';
-  // barre d'évaluation
-  const e = E && E[state.ply];
+  $('board').innerHTML = h + '<svg class="arrows" id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" class="promo hide"></div>';
+  drawArrows();
+}
+function drawArrows() {
+  const svg = $('arrows'); if (!svg) return;
+  const g = state.games.get(state.cur), v = view, V = state.var;
+  const arrow = (uci, color, op) => { const [x1, y1] = sqXY(uci.slice(0, 2), state.flip), [x2, y2] = sqXY(uci.slice(2, 4), state.flip); const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1; const ex = x2 - dx / L * 0.32, ey = y2 - dy / L * 0.32; return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + ex + '" y2="' + ey + '" stroke="' + color + '" stroke-width="0.17" stroke-linecap="round" marker-end="url(#ah-' + (color === '#249a57' ? 'g' : 'b') + ')" opacity="' + op + '"/>'; };
+  let a = '';
+  const E = g && g.an && g.an.e;
+  // vert : ce qu'il fallait jouer à la place du coup de la partie qu'on vient de voir
+  if (!V && state.ply > 0 && v.ins && E && E[state.ply - 1] && E[state.ply - 1].b && v.ins.plies[state.ply - 1].cls !== 'best') a += arrow(E[state.ply - 1].b, '#249a57', 0.85);
+  // bleu : meilleur coup dans la position affichée (Stockfish en direct)
+  const fen = dispPos().fen;
+  if (liveRes && liveRes.fen === fen && liveRes.lines && liveRes.lines[0] && !(V && V.mode === 'retry' && !V.result)) a += arrow(liveRes.lines[0].pv[0], '#2f6bff', 0.75);
+  svg.innerHTML = '<defs><marker id="ah-g" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#249a57"/></marker><marker id="ah-b" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6bff"/></marker></defs>' + a;
+}
+function renderEvalBar() {
+  const g = state.games.get(state.cur);
+  const fen = dispPos().fen;
+  let e = null;
+  if (liveRes && liveRes.fen === fen) e = liveRes.term || (liveRes.lines[0] && liveRes.lines[0].e);
+  if (!e && !state.var && g.an) e = g.an.e[state.ply];
+  if (state.var && state.var.mode === 'retry' && !state.var.result) e = null;
   const wc = e ? wcOf(e) : 0;
   $('ebar').innerHTML = '<div style="height:' + (50 + 50 * wc).toFixed(1) + '%"></div><span style="' + (wc >= 0 !== state.flip ? 'bottom:4px;color:#222' : 'top:4px;color:#eee') + '">' + esc(e ? evalText(e).replace('+', '') : '') + '</span>';
-  // fiche du coup
+}
+function renderLive() {
+  const el = $('live'); if (!el) return;
+  const V = state.var;
+  if (V && V.mode === 'retry' && !V.result) { el.innerHTML = '<div class="lhead"><b>Stockfish en direct</b><span class="small mute">masqué pendant l\'exercice</span></div>'; return; }
+  const head = '<div class="lhead"><b>Stockfish en direct</b><label class="small"><input type="checkbox" id="liveOn"' + (state.live ? ' checked' : '') + '> activé</label></div>';
+  if (!state.live) { el.innerHTML = head + '<p class="small mute" style="margin:0">Active-le pour voir les 3 meilleurs coups de chaque position.</p>'; return; }
+  const dp = dispPos();
+  const startTurn = view.pos[0].turn;
+  if (liveRes && liveRes.fen === dp.fen && liveRes.term) { el.innerHTML = head + '<p style="margin:0"><b>' + (liveRes.term.m === 0 ? 'Échec et mat.' : 'Partie nulle (pat ou matériel insuffisant).') + '</b></p>'; return; }
+  if (!liveRes || liveRes.fen !== dp.fen || !liveRes.lines.length) { el.innerHTML = head + '<p class="small mute" style="margin:0">Calcul…</p>'; return; }
+  const rows = liveRes.lines.slice(0, 3).map((ln, li) => {
+    const sans = uciToSanLine(dp.fen, ln.pv.slice(0, 8));
+    const btns = sans.map((s, i) => { const lbl = moveLabel(dp.absPly + i, startTurn); return (i === 0 || lbl.endsWith('.') ? '<span class="mute">' + esc(lbl) + '</span>' : '') + '<button class="lm" data-line="' + li + '" data-i="' + i + '">' + esc(s) + '</button>'; }).join(' ');
+    return '<div class="lline"><span class="lev ' + (wcOf(ln.e) >= 0 ? 'pos' : 'neg') + '">' + esc(evalText(ln.e)) + '</span><div class="lmoves">' + btns + '</div></div>';
+  }).join('');
+  el.innerHTML = head + rows + '<div class="small mute">Profondeur ' + liveRes.depth + (liveRes.done ? '' : '…') + ' · clique un coup pour le jouer sur l\'échiquier · <span style="color:#2f6bff">flèche bleue</span> = meilleur coup ici</div>';
+}
+function playLine(li, i) {
+  if (!liveRes || !liveRes.lines[li]) return;
+  const ch = new Chess(dispPos().fen);
+  const mvs = [];
+  for (const u of liveRes.lines[li].pv.slice(0, i + 1)) { let m = null; try { m = ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); } catch (e) { m = null; } if (!m) break; mvs.push(m); }
+  for (const m of mvs) pushMove(m, true);
+  renderPly();
+}
+// Ajoute un coup à la position affichée : suit la partie si c'est le coup joué, sinon ouvre / prolonge une variante.
+function pushMove(m, silent) {
+  const g = state.games.get(state.cur), v = view;
+  state.sel = null;
+  if (!state.var) {
+    const nm = v.mv[state.ply];
+    if (nm && nm.from === m.from && nm.to === m.to && (nm.promotion || '') === (m.promotion || '')) { state.ply++; if (!silent) renderPly(); return; }
+    state.var = { base: state.ply, mvs: [], fens: [v.pos[state.ply].fen], idx: 0, mode: 'explore' };
+  }
+  const V = state.var;
+  V.mvs = V.mvs.slice(0, V.idx); V.fens = V.fens.slice(0, V.idx + 1);
+  V.mvs.push(m); V.fens.push(m.after); V.idx++;
+  if (V.mode === 'retry' && V.idx === 1 && !V.result) checkRetry();
+  if (!silent) renderPly();
+}
+function tryMove(from, to) {
+  const ch = new Chess(dispPos().fen);
+  const cands = ch.moves({ square: from, verbose: true }).filter(m => m.to === to);
+  if (!cands.length) { state.sel = null; renderBoard(); return; }
+  if (cands.length > 1) {
+    const box = $('promo');
+    const col = ch.turn();
+    box.innerHTML = '<span class="small">Promotion :</span>' + ['q', 'r', 'b', 'n'].map(p => '<button class="pc ' + col + '" data-promo="' + p + '" aria-label="' + ({ q: 'Dame', r: 'Tour', b: 'Fou', n: 'Cavalier' })[p] + '">' + GLYPH[p] + '</button>').join('');
+    box.classList.remove('hide');
+    box.onclick = e => { const b = e.target.closest('[data-promo]'); if (!b) return; const m = cands.find(c => c.promotion === b.dataset.promo); if (m) pushMove(m); };
+    return;
+  }
+  pushMove(cands[0]);
+}
+function wireBoard() {
+  const board = $('board');
+  let drag = null;
+  board.onpointerdown = e => {
+    if (e.button > 0) return;
+    const sqEl = e.target.closest('.sq'); if (!sqEl) return;
+    const sq = sqEl.dataset.sq;
+    const ch = new Chess(dispPos().fen);
+    if (state.sel && state.sel !== sq && ch.moves({ square: state.sel, verbose: true }).some(m => m.to === sq)) { e.preventDefault(); tryMove(state.sel, sq); return; }
+    const pc = ch.get(sq);
+    if (pc && pc.color === ch.turn()) {
+      e.preventDefault();
+      if (state.sel !== sq) { state.sel = sq; renderBoard(); }
+      const pcEl = board.querySelector('[data-sq="' + sq + '"] .pc');
+      drag = { from: sq, x: e.clientX, y: e.clientY, moved: false, ghost: null, pcEl };
+      try { board.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+    } else if (state.sel) { state.sel = null; renderBoard(); }
+  };
+  board.onpointermove = e => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) {
+      drag.moved = true;
+      const gh = document.createElement('span');
+      gh.className = (drag.pcEl ? drag.pcEl.className : 'pc') + ' ghost';
+      gh.textContent = drag.pcEl ? drag.pcEl.textContent : '';
+      gh.style.fontSize = (board.clientWidth * 0.106) + 'px';
+      document.body.appendChild(gh);
+      drag.ghost = gh;
+      if (drag.pcEl) drag.pcEl.style.opacity = '0.25';
+    }
+    if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; }
+  };
+  const end = e => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.ghost) d.ghost.remove();
+    if (!d.moved) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const target = el && el.closest && el.closest('#board .sq');
+    if (target && target.dataset.sq !== d.from) tryMove(d.from, target.dataset.sq);
+    else renderBoard();
+  };
+  board.onpointerup = end;
+  board.onpointercancel = e => { if (drag && drag.ghost) drag.ghost.remove(); drag = null; renderBoard(); };
+}
+
+// ---------------- Exercice « Réessayer ce coup »
+function startRetry(k) {
+  const v = view;
+  state.var = { base: k, mvs: [], fens: [v.pos[k].fen], idx: 0, mode: 'retry', k, result: null };
+  state.sel = null;
+  renderPly();
+}
+async function checkRetry() {
+  const V = state.var, g = state.games.get(state.cur);
+  const E = g.an && g.an.e;
+  if (!V || !E) return;
+  const m = V.mvs[0], k = V.k;
+  const uci = m.from + m.to + (m.promotion || '');
+  const s = m.color === 'w' ? 1 : -1;
+  if (uci === E[k].b) { V.result = { ok: 'best' }; renderPly(); return; }
+  V.result = { pending: true };
+  let e = terminalEval(m.after);
+  if (!e) { const ln = await live.evalOnce(m.after, 14); if (state.var !== V) return; e = ln && ln.e; }
+  if (!e) { V.result = { err: true }; renderPly(); return; }
+  const drop = Math.max(0, s * wcOf(E[k]) - s * wcOf(e));
+  V.result = { drop, e, ok: drop < 0.04 ? 'great' : drop < 0.1 ? 'good' : null };
+  renderPly();
+}
+function retryCard(g, v) {
+  const V = state.var, k = V.k, E = g.an.e, p = v.ins && v.ins.plies[k];
+  const startTurn = v.pos[0].turn;
+  const played = moveLabel(k, startTurn) + ' ' + g.moves[k];
+  let m = '<h2>À toi de jouer <span class="badge ' + (p ? p.cls : '') + '">Exercice</span></h2>';
+  if (!V.result) m += '<p>Dans la partie, tu as joué <b>' + esc(played) + '</b>' + (p ? ' (' + CLS_NAME[p.cls].toLowerCase() + ')' : '') + '. Trouve mieux : joue un coup sur l\'échiquier, en cliquant ou en glissant une pièce.</p><div class="row"><button class="btn sm" data-act="retrySolution">Voir la solution</button><button class="btn sm" data-act="exitVar">Revenir à la partie</button></div>';
+  else {
+    const mine = V.mvs[0] ? V.mvs[0].san : '';
+    const r = V.result;
+    if (r.pending) m += '<p>Tu proposes <b>' + esc(mine) + '</b>… Stockfish vérifie.</p>';
+    else if (r.err) m += '<p>Impossible de vérifier ce coup pour l\'instant.</p>';
+    else if (r.ok === 'best') m += '<p class="ok-msg"><b>Exact !</b> ' + esc(mine) + ' est le meilleur coup.</p>';
+    else if (r.ok === 'great') m += '<p class="ok-msg"><b>Excellent.</b> ' + esc(mine) + ' est aussi bon que le meilleur coup (' + esc(E[k].p ? E[k].p[0] : '') + ').</p>';
+    else if (r.ok === 'good') m += '<p class="ok-msg"><b>Bon coup.</b> ' + esc(mine) + ' est correct ; le meilleur était ' + esc(E[k].p ? E[k].p[0] : '') + '.</p>';
+    else m += '<p class="why mistake"><b>Pas encore.</b> Avec ' + esc(mine) + ', l\'évaluation passe à ' + esc(evalText(r.e)) + ' (au lieu de ' + esc(evalText(E[k])) + ' avec le meilleur coup).</p>';
+    m += '<div class="row">' + (r.ok || r.pending ? '' : '<button class="btn sm pri" data-act="retryAgain">Réessayer</button>') + '<button class="btn sm" data-act="retrySolution">Voir la solution</button><button class="btn sm" data-act="exitVar">Revenir à la partie</button></div>';
+  }
+  return m;
+}
+function retrySolution() {
+  const V = state.var, g = state.games.get(state.cur), v = view;
+  if (!V) return;
+  const k = V.k, line = (g.an.e[k] && g.an.e[k].p) || [];
+  state.var = { base: k, mvs: [], fens: [v.pos[k].fen], idx: 0, mode: 'explore', from: 'solution' };
+  const ch = new Chess(v.pos[k].fen);
+  for (const s of line.slice(0, 6)) { let m = null; try { m = ch.move(s); } catch (e) { m = null; } if (!m) break; state.var.mvs.push(m); state.var.fens.push(m.after); }
+  state.var.idx = Math.min(1, state.var.mvs.length);
+  renderPly();
+}
+
+function renderPly() {
+  const g = state.games.get(state.cur), v = view;
+  if (!g || !v || v.broken) return;
+  const n = g.moves.length;
+  state.ply = Math.max(0, Math.min(n, state.ply));
+  const V = state.var;
+  if (V) V.idx = Math.max(0, Math.min(V.mvs.length, V.idx));
+  renderBoard();
+  renderEvalBar();
+  const p = v.ins && state.ply > 0 ? v.ins.plies[state.ply - 1] : null;
+  const E = g.an && g.an.e;
   const startTurn = v.pos[0].turn;
   let m = '';
-  if (state.ply === 0) m = '<h2>Position de départ</h2><p class="mute">Parcours la partie avec ◀ ▶ ou les flèches du clavier. Les coups colorés sont les imprécisions (?!), erreurs (?) et gaffes (??).</p>';
+  if (V && V.mode === 'retry') m = retryCard(g, v);
+  else if (V) {
+    const baseLbl = V.base > 0 ? moveLabel(V.base - 1, startTurn) + ' ' + g.moves[V.base - 1] : 'la position de départ';
+    m = '<h2>Exploration <span class="badge">variante</span></h2><p class="small mute">' + (V.from === 'solution' ? 'Solution de Stockfish' : 'Ta ligne') + ' après ' + esc(baseLbl) + ' :</p><div class="varline">' + V.mvs.map((mv, i) => { const lbl = moveLabel(V.base + i, startTurn); return (i === 0 || lbl.endsWith('.') ? '<span class="mute">' + esc(lbl) + '</span>' : '') + '<button class="lm' + (i + 1 === V.idx ? ' on' : '') + '" data-vi="' + (i + 1) + '">' + esc(mv.san) + '</button>'; }).join(' ') + '</div><div class="row"><button class="btn sm" data-act="exitVar">↩ Revenir à la partie</button></div>';
+  } else if (state.ply === 0) m = '<h2>Position de départ</h2><p class="mute">Parcours la partie avec ◀ ▶ ou les flèches du clavier. Tu peux aussi déplacer les pièces pour essayer tes propres coups.</p>';
   else {
     const k = state.ply - 1;
     const who = v.mv[k].color === g.me ? 'Tu joues' : g.me ? 'L\'adversaire joue' : (v.mv[k].color === 'w' ? 'Les blancs jouent' : 'Les noirs jouent');
@@ -1661,18 +1975,20 @@ function renderPly() {
     else {
       m += '<p>' + esc(who) + ' <b>' + esc(g.moves[k]) + '</b>. Évaluation : ' + esc(evalText(E[k])) + ' → <b>' + esc(evalText(E[k + 1])) + '</b> <span class="mute small">(+ = avantage blancs)</span></p>';
       const bestLine = E[k].p || [];
-      if (p.cls !== 'best' && bestLine.length) m += '<p>Meilleur coup : <b style="color:var(--best)">' + esc(bestLine[0]) + '</b>' + (bestLine.length > 1 ? ' <span class="mute small">ligne : ' + esc(fmtLine(bestLine.slice(0, 6), k, startTurn)) + '</span>' : '') + '</p>';
+      if (p.cls !== 'best' && bestLine.length) m += '<p>Meilleur coup : <b style="color:var(--best)">' + esc(bestLine[0]) + '</b> <span class="small mute">(flèche verte)</span>' + (bestLine.length > 1 ? ' <span class="mute small">ligne : ' + esc(fmtLine(bestLine.slice(0, 6), k, startTurn)) + '</span>' : '') + '</p>';
       if (p.cls === 'mistake' || p.cls === 'blunder') {
         for (const t of p.tags.slice(0, 2)) if (TAGS[t]) m += '<p class="why ' + p.cls + '"><b>' + esc(TAGS[t][0]) + '.</b> ' + esc(TAGS[t][1]) + '</p>';
         const rep = E[k + 1] && E[k + 1].p;
         if (rep && rep.length) m += '<p class="small">Réponse redoutée : <b>' + esc(fmtLine(rep.slice(0, 4), k + 1, startTurn)) + '</b></p>';
       }
       if (g.clk && typeof g.clk[k] === 'number') m += '<p class="small mute">Pendule après le coup : ' + fmtClock(g.clk[k]) + '</p>';
+      if ((p.cls === 'mistake' || p.cls === 'blunder' || p.cls === 'inaccuracy') && E[k].b) m += '<div class="row"><button class="btn sm pri" data-act="retry" data-k="' + k + '">↺ Réessayer ce coup</button></div>';
     }
   }
   $('mcard').innerHTML = m;
-  for (const b of $('moves').querySelectorAll('.mv')) { const on = +b.dataset.ply === state.ply; b.setAttribute('aria-current', on); if (on) { const box = $('moves'); const top = b.offsetTop - box.offsetTop; if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - 80; } }
+  for (const b of $('moves').querySelectorAll('.mv')) { const on = !V && +b.dataset.ply === state.ply; const base = V && +b.dataset.ply === V.base; b.setAttribute('aria-current', on); b.classList.toggle('vbase', !!base); if (on) { const box = $('moves'); const top = b.offsetTop - box.offsetTop; if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - 80; } }
   if (graphRef) drawGraphCursor();
+  scheduleLive();
 }
 function fmtLine(sans, k, startTurn) { return sans.map((s, i) => { const kk = k + i; const lbl = moveLabel(kk, startTurn); return (lbl.endsWith('.') || i === 0) ? lbl + ' ' + s : s; }).join(' '); }
 function fmtClock(s) { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(r % 1 ? 1 : 0); }
@@ -1697,7 +2013,7 @@ function drawGraph() {
   drawGraphCursor();
 }
 function drawGraphCursor() { const svg = $('graph'); const l = svg && svg.querySelector('#gcur'); if (l && svg._x) { const X = svg._x(state.ply); l.setAttribute('x1', X); l.setAttribute('x2', X); } }
-function graphPick(ev) { const svg = $('graph'); if (!svg || !svg._n) return; const r = svg.getBoundingClientRect(); const f = (ev.clientX - r.left) / r.width; state.ply = Math.round(Math.max(0, Math.min(1, f)) * svg._n); renderPly(); }
+function graphPick(ev) { const svg = $('graph'); if (!svg || !svg._n) return; const r = svg.getBoundingClientRect(); const f = (ev.clientX - r.left) / r.width; exitVar(); state.ply = Math.round(Math.max(0, Math.min(1, f)) * svg._n); renderPly(); }
 
 // ---------------- Rendu : habitudes
 // Faits par partie : calculés une fois puis rangés dans la partie elle-même (g.fx), donc relus sans recalcul
@@ -1812,6 +2128,7 @@ function renderLayers() {
 // ---------------- Vues
 function setView(v) {
   state.view = v;
+  if (v !== 'games') { live.stop(); liveRes = null; }
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.view === v);
   $('v-games').classList.toggle('hide', v !== 'games');
   $('v-habits').classList.toggle('hide', v !== 'habits');
@@ -1828,6 +2145,18 @@ function renderAll() {
   else { renderLayers(); }
 }
 
+// Pas à pas : dans une variante on avance / recule dans la variante ; au début de la variante on revient à la partie.
+function navStep(d) {
+  const V = state.var;
+  state.sel = null;
+  if (V) {
+    if (d < 0) { if (V.idx > 0) V.idx--; else { exitVar(); state.ply = Math.max(0, (V.mode === 'retry' ? V.k : V.base) - 1); } }
+    else if (V.idx < V.mvs.length) V.idx++;
+  } else state.ply += d;
+  renderPly();
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'liveOn') { state.live = e.target.checked; liveRes = null; if (!state.live) live.stop(); scheduleLive(); renderEvalBar(); drawArrows(); } });
+
 // ---------------- Événements
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,[data-goto]');
@@ -1837,8 +2166,10 @@ document.addEventListener('click', async ev => {
   if (t.dataset.bots) { state.inclBots = !state.inclBots; renderHabits(); return; }
   if (t.dataset.cat) { state.filter = { cat: t.dataset.cat, key: t.dataset.key || null }; renderCadBar(); if (state.view === 'habits') renderHabits(); else renderList(); return; }
   if (t.classList.contains('gi')) { selectGame(t.dataset.id); return; }
-  if (t.dataset.goto) { setView('games'); selectGame(t.dataset.goto); if (+t.dataset.ply) { state.ply = +t.dataset.ply; renderPly(); } return; }
-  if (t.dataset.ply != null && (t.classList.contains('mv') || t.classList.contains('moment'))) { state.ply = +t.dataset.ply; renderPly(); return; }
+  if (t.dataset.goto) { setView('games'); selectGame(t.dataset.goto); if (+t.dataset.ply) { exitVar(); state.ply = +t.dataset.ply; renderPly(); } return; }
+  if (t.dataset.ply != null && (t.classList.contains('mv') || t.classList.contains('moment'))) { exitVar(); state.ply = +t.dataset.ply; renderPly(); return; }
+  if (t.classList.contains('lm') && t.dataset.line != null) { playLine(+t.dataset.line, +t.dataset.i); return; }
+  if (t.classList.contains('lm') && t.dataset.vi != null) { if (state.var) { state.var.idx = +t.dataset.vi; state.sel = null; renderPly(); } return; }
   if (t.id === 'stopAn') { stopAnalysis(); return; }
   if (t.id === 'instApp' || t.dataset.act === 'install') { try { state.install = await state.desk.install.request(); } catch (e) { /* refus */ } renderStatus(); renderLayers(); return; }
   if (t.id === 'openApp') { try { await state.desk.install.open(); } catch (e) { /* ignore */ } return; }
@@ -1858,11 +2189,15 @@ document.addEventListener('click', async ev => {
   if (!a) return;
   const g = state.games.get(state.cur);
   if (a === 'goImport') setView('import');
-  else if (a === 'first') { state.ply = 0; renderPly(); }
-  else if (a === 'prev') { state.ply--; renderPly(); }
-  else if (a === 'next') { state.ply++; renderPly(); }
-  else if (a === 'last') { state.ply = g ? g.moves.length : 0; renderPly(); }
-  else if (a === 'nextErr') { const ins = view && view.ins; if (ins) { const nx = ins.plies.find(p => p.k + 1 > state.ply && (!g.me || p.side === g.me) && (p.cls === 'mistake' || p.cls === 'blunder')) || ins.plies.find(p => (!g.me || p.side === g.me) && (p.cls === 'mistake' || p.cls === 'blunder')); if (nx) { state.ply = nx.k + 1; renderPly(); } } }
+  else if (a === 'first') { exitVar(); state.ply = 0; renderPly(); }
+  else if (a === 'prev') navStep(-1);
+  else if (a === 'next') navStep(1);
+  else if (a === 'last') { exitVar(); state.ply = g ? g.moves.length : 0; renderPly(); }
+  else if (a === 'exitVar') { const V = state.var; exitVar(); if (V) state.ply = V.mode === 'retry' ? V.k + 1 : V.base; renderPly(); }
+  else if (a === 'retry') startRetry(+t.dataset.k);
+  else if (a === 'retryAgain') { const V = state.var; if (V) { V.mvs = []; V.fens = V.fens.slice(0, 1); V.idx = 0; V.result = null; state.sel = null; renderPly(); } }
+  else if (a === 'retrySolution') retrySolution();
+  else if (a === 'nextErr') { exitVar(); const ins = view && view.ins; if (ins) { const nx = ins.plies.find(p => p.k + 1 > state.ply && (!g.me || p.side === g.me) && (p.cls === 'mistake' || p.cls === 'blunder')) || ins.plies.find(p => (!g.me || p.side === g.me) && (p.cls === 'mistake' || p.cls === 'blunder')); if (nx) { state.ply = nx.k + 1; renderPly(); } } }
   else if (a === 'flip') { state.flip = !state.flip; renderViewer(); }
   else if (a === 'analyze') { if (g) { state.engineErr = null; enqueue([g.id]); renderViewer(); } }
   else if (a === 'reanalyze') { if (g) { state.force = state.force || new Set(); state.force.add(g.id); state.engineErr = null; enqueue([g.id]); renderViewer(); } }
@@ -1883,7 +2218,10 @@ document.addEventListener('pointerdown', ev => { if (ev.target.closest && ev.tar
 document.addEventListener('keydown', ev => {
   if (state.view !== 'games' || !state.cur || ev.target.closest('input,textarea,select')) return;
   const g = state.games.get(state.cur);
-  if (ev.key === 'ArrowLeft') { state.ply--; } else if (ev.key === 'ArrowRight') { state.ply++; } else if (ev.key === 'Home') { state.ply = 0; } else if (ev.key === 'End') { state.ply = g.moves.length; } else return;
+  if (ev.key === 'ArrowLeft') { ev.preventDefault(); navStep(-1); return; }
+  if (ev.key === 'ArrowRight') { ev.preventDefault(); navStep(1); return; }
+  if (ev.key === 'Escape' && state.var) { ev.preventDefault(); const V = state.var; exitVar(); state.ply = V.mode === 'retry' ? V.k + 1 : V.base; renderPly(); return; }
+  if (ev.key === 'Home') { exitVar(); state.ply = 0; } else if (ev.key === 'End') { exitVar(); state.ply = g.moves.length; } else return;
   ev.preventDefault(); renderPly();
 });
 $('search').addEventListener('input', e => { state.search = e.target.value; renderList(); });
