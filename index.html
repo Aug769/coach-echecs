@@ -241,6 +241,7 @@ textarea{width:100%;min-height:260px;border-radius:10px;border:1px solid var(--l
 .field{display:grid;gap:6px}.field label{font-weight:600}
 .field input[type=text],.field select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
 .seance{margin:0;padding-left:20px;display:grid;gap:4px}
+.iaexo .iabox{border-top:0;padding-top:0}.iaexo .iatext{font-size:17px}
 .iabox{display:grid;gap:8px;border-top:1px dashed var(--line);padding-top:10px}.iatext{border-left:3px solid var(--acc);padding-left:12px;display:grid;gap:6px}.iatext p,.iatext ul{margin:0}.iatext ul{padding-left:20px}
 .iaspin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:iaspin 1s linear infinite;vertical-align:-2px}@keyframes iaspin{to{transform:rotate(360deg)}}
 .check{display:flex;gap:10px;align-items:flex-start;min-height:44px}.check input{width:20px;height:20px;margin-top:3px;flex:none}
@@ -2873,6 +2874,25 @@ function renderTrainBoard() {
   scheduleTrainLive();
 }
 const RES_TXT = { clean: ['Réussi du premier coup', 'best'], helped: ['Réussi avec aide', 'inaccuracy'], fail: ['À revoir', 'blunder'] };
+// Explication IA d'un exercice : préparée dès l'affichage de la position, pour être prête à la fin.
+// L'angle change à chaque nouvel essai de la même position, pour éviter de relire la même chose.
+function iaExoKey(C) {
+  if (!iaReady() || !C || !C.g || !C.g.me || !C.g.an) return null;
+  const g = C.g, k = C.k;
+  if (!C.iaKey) {
+    const st = g.tr && g.tr[k] ? normSt(g.tr[k]) : null;
+    const n = st ? st[2] : 0;
+    C.iaKey = 'x|' + g.id + '|' + k + '|' + n;
+    if (!IA.prompts.has(C.iaKey)) {
+      let facts = '';
+      try { facts = iaMoveFacts(g, C.ins, k); } catch (e) { return null; }
+      IA.prompts.set(C.iaKey, 'Fiche de faits :\n' + facts + '\n\nLe joueur refait cette position de sa partie en exercice' + (n ? ' (pour la ' + (n + 1) + 'e fois : change complètement d\'approche par rapport à une explication classique, ' + IA_ANGLES[n % IA_ANGLES.length] + ')' : '') + '. L\'appli affiche déjà s\'il a trouvé et la solution : ne les répète pas. Écris 3 phrases courtes au maximum, moins de 60 mots : ce qui clochait dans sa partie, l\'idée du bon coup, et un réflexe à garder. Phrases simples, pas de remplissage.');
+      IA.allowed.set(C.iaKey, iaAllowed(g, [g.an.e[k] && g.an.e[k].p, g.an.e[k + 1] && g.an.e[k + 1].p]));
+    }
+  }
+  if (!IA.res.has(C.iaKey) && !IA.busy.has(C.iaKey)) { const key = C.iaKey; setTimeout(() => iaAsk(key), 0); }
+  return C.iaKey;
+}
 function puzzleCard(C) {
   const g = C.g, x = C.x, opp = g.me === 'w' ? g.h.Black : g.h.White, tc = cadOf(g);
   const startTurn = C.ins.pos[0].turn;
@@ -2883,6 +2903,7 @@ function puzzleCard(C) {
   const stNow = g.tr && g.tr[C.k] ? normSt(g.tr[C.k]) : null;
   if (tried(stNow) && C.status !== 'done' && C.status !== 'replay') h += '<p class="small mute">Déjà travaillée : ' + esc(stLine(stNow)) + '.</p>';
   if (C.status !== 'done' && C.status !== 'replay') {
+    iaExoKey(C);
     const prev = C.ins.mv[C.k - 1];
     if (C.step === 0) h += '<p>' + (prev ? 'L\'adversaire vient de jouer <b>' + esc(prev.san) + '</b>. ' : '') + 'Les ' + (C.me === 'w' ? 'blancs' : 'noirs') + ' jouent : <b>trouve le meilleur coup</b>' + (C.need > 1 ? ' (' + C.need + ' coups à trouver)' : '') + '.</p>';
     if (C.note) h += '<p class="ok-msg">' + esc(C.note) + '</p>';
@@ -2905,6 +2926,8 @@ function puzzleCard(C) {
   let D = { kind: x.kind };
   try { D = errDetail(g, C.ins, C.k); } catch (e) { /* garde le type stocké */ }
   const line = g.an.e[C.k].p || [];
+  const xk = iaExoKey(C);
+  if (xk) h += '<div class="box iaexo">' + iaBox(xk, 'Explication du coach (IA)') + '</div><details class="method"><summary>Explication détaillée (texte fixe de l\'appli)</summary>';
   h += '<div class="expl"><h3>Dans ta partie</h3><p>' + esc(playedText(g, C.ins, C.k, D)) + '</p>';
   const ct = clockText(g, C.ins, C.k);
   if (ct) h += '<p class="small">' + esc(ct) + '</p>';
@@ -2914,7 +2937,7 @@ function puzzleCard(C) {
   h += '<h3>À retenir</h3><p>' + esc(RULE[D.kind] || RULE.positional) + '</p><p class="small">' + esc(cadTip(tc.cat, D.kind)) + '</p>';
   if (q) h += '<p class="small mute">La question qui t\'aurait évité l\'erreur : n°' + q + ', « ' + esc(QUESTIONS[q - 1]) + ' »</p>';
   if (tried(stNow)) h += '<p class="small">Ton suivi sur cette position : ' + esc(stLine(stNow)) + '. ' + esc(stStatus(stNow)[0]) + '.</p>';
-  h += '<p class="small hint">Analyse libre : déplace les pièces sur l\'échiquier, Stockfish en direct suit la position (à gauche).</p>';
+  h += '</div>' + (xk ? '</details>' : '') + '<div><p class="small hint">Analyse libre : déplace les pièces sur l\'échiquier, Stockfish en direct suit la position (à gauche).</p>';
   h += '</div><div class="row"><button class="btn sm pri" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button>' + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + '<button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (isOut(stNow) ? '<span class="small mute">Retirée de l\'entraînement.</span>' : '<button class="btn sm" data-tr="exclude" title="Elle ne reviendra plus dans les séries">Retirer cette position</button>') + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
   return h;
 }
@@ -3151,7 +3174,7 @@ function iaLoad() {
   const url = typeof o.url === 'string' && iaUrlOk(o.url) ? o.url.replace(/\/+$/, '') : IA_DEF_URL;
   return { on: o.on === true, url, model: typeof o.model === 'string' ? o.model.slice(0, 100) : '' };
 }
-const IA = { cfg: iaLoad(), test: null, models: [], res: new Map(), busy: new Set(), noThink: new Set(), prompts: new Map(), again: new Map() };
+const IA = { cfg: iaLoad(), test: null, models: [], res: new Map(), busy: new Set(), noThink: new Set(), prompts: new Map(), again: new Map(), allowed: new Map() };
 function iaSave() { try { localStorage.setItem(IA_KEY, JSON.stringify(IA.cfg)); } catch (e) { /* réglage gardé pour cette visite */ } }
 function iaReady() { return IA.cfg.on && !!IA.cfg.model; }
 
@@ -3352,7 +3375,7 @@ function iaAsk(key) {
     if (!g || !ins || !g.me) return;
     if (kind === 'm') { const k = +b; iaRun(key, () => iaChat(iaMovePrompt(g, ins, k), iaAllowed(g, [g.an.e[k] && g.an.e[k].p, g.an.e[k + 1] && g.an.e[k + 1].p]), prev, n)); }
     else { const P = iaGamePrompt(g, ins); iaRun(key, () => iaChat(P.prompt, P.allowed, prev, n)); }
-  } else if (IA.prompts.has(key)) { const P = IA.prompts.get(key); iaRun(key, () => iaChat(P, new Set(), prev, n)); }
+  } else if (IA.prompts.has(key)) { const P = IA.prompts.get(key); iaRun(key, () => iaChat(P, IA.allowed.get(key) || new Set(), prev, n)); }
 }
 
 // --- Réglages (vue Importer & sauvegarde)
