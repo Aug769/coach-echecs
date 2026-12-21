@@ -6,6 +6,7 @@
 <title>Coach d'échecs Stockfish</title>
 <meta name="claude:search" content="Outil d'analyse de parties d'échecs : on colle une partie au format PGN, le moteur Stockfish l'analyse dans le navigateur et l'outil repère gaffes, erreurs et mauvaises habitudes avec des conseils. Les parties sont rangées par cadence (bullet, blitz, rapide, daily) avec échiquier, courbe d'évaluation et liste de coups. Proche d'un rapport de partie à la chess.com ou lichess.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%233a2618%22/%3E%3Ctext x=%2232%22 y=%2248%22 font-size=%2244%22 text-anchor=%22middle%22 fill=%22%23f5ece2%22%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem('coach-echecs-theme')==='light'?'light':'dark';}catch(e){document.documentElement.dataset.theme='dark';}})();</script>
 <script>(function(){try{var m=null;try{m=localStorage.getItem('coach-echecs-zoom');}catch(e){}var a=Math.min(innerWidth/1600,innerHeight/820);var z=m&&m!=='auto'&&isFinite(+m)?+m:Math.max(1,Math.min(1.8,a));document.documentElement.style.setProperty('--z',String(Math.round(z*100)/100));}catch(e){}})();</script>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +14,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&text=%E2%99%94%E2%99%95%E2%99%96%E2%99%97%E2%99%98%E2%99%99%E2%99%9A%E2%99%9B%E2%99%9C%E2%99%9D%E2%99%9E%E2%99%9F&display=block">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#16181d,#e9ebee);--mute:light-dark(#5c6370,#9ca4ae);--line:light-dark(#e1e3e8,#2a2e34);--panel:light-dark(#f3f4f6,#181b1f);--card:light-dark(#ffffff,#15181b);--wood:#3a2618;--cream:#f5ece2;--acc:#2f6bff;--sq-l:#ecd8b6;--sq-d:#b4835c;--best:#249a57;--good:#6f9a3c;--inacc:#c99312;--mist:#e06c17;--blun:#d23535;--win:#249a57;--loss:#d23535;--draw:#8a8f98}
+:root{color-scheme:dark;--bg:light-dark(#f6f3ee,#262421);--ink:light-dark(#1d1a16,#ebe7e1);--mute:light-dark(#655e55,#a59f96);--line:light-dark(#e2dcd2,#3d3a36);--panel:light-dark(#efe9df,#1f1d1b);--card:light-dark(#ffffff,#2f2c29);--wood:light-dark(#3a2618,#1d1b19);--cream:#f2eadf;--topline:light-dark(#6b4c37,#46413b);--topmute:light-dark(#e3d2bf,#c9c1b6);--acc:light-dark(#2f6bff,#5b8def);--sq-l:#e3c79b;--sq-d:#a7774d;--best:#249a57;--good:#6f9a3c;--inacc:#c99312;--mist:#e06c17;--blun:#d23535;--win:#249a57;--loss:#d23535;--draw:#8a8f98}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0}
@@ -32,20 +33,20 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 <body>
 
 <style>
-.top{background:var(--wood);color:var(--cream);display:flex;align-items:center;gap:8px 16px;padding:8px 16px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
+.top{background:var(--wood);color:var(--cream);display:flex;align-items:center;gap:8px 12px;padding:8px 16px;flex-wrap:wrap;position:sticky;top:0;z-index:20;box-shadow:0 1px 0 var(--topline)}
 .brand{display:flex;align-items:center;gap:8px;font:800 20px/1 Archivo,sans-serif;white-space:nowrap}.brand .glyph{font-size:30px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap}
-.tabs button{min-height:40px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:#e3d2bf;font-weight:600}
-.tabs button[aria-selected=true]{background:var(--cream);color:var(--wood)}
-.status{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#e8d8c6}
-.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #6b4c37;border-radius:99px;padding:4px 10px;white-space:nowrap}
+.tabs button{min-height:40px;padding:0 10px;border-radius:8px;border:0;background:transparent;color:var(--topmute);font-weight:600}
+.tabs button[aria-selected=true]{background:light-dark(var(--cream),#3d3935);color:light-dark(var(--wood),#fff)}
+.status{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--topmute)}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--topline);border-radius:99px;padding:4px 10px;white-space:nowrap}
 .chip.ok::before,.chip.warn::before,.chip.off::before{content:"";width:8px;height:8px;border-radius:50%;background:#6fd08f}
 .chip.warn::before{background:#f0b33a}.chip.off::before{background:#8c7a6c}
-.top .btn{background:transparent;color:var(--cream);border-color:#6b4c37;min-height:36px}
+.top .btn{background:transparent;color:var(--cream);border-color:var(--topline);min-height:36px}
 .zoomctl{display:flex;gap:4px}.sndbtn.small{font-size:13px}
-.sndbtn{min-height:36px;min-width:42px;border-radius:8px;border:1px solid #6b4c37;background:transparent;color:var(--cream);font-size:18px;line-height:1}
+.sndbtn{min-height:36px;min-width:42px;border-radius:8px;border:1px solid var(--topline);background:transparent;color:var(--cream);font-size:18px;line-height:1}
 @media(max-width:700px){.top{position:static}.tabs button{padding:0 10px}}
-.prog{display:flex;align-items:center;gap:8px}.prog i{display:block;width:90px;height:6px;border-radius:3px;background:#5c4332;overflow:hidden}.prog i b{display:block;height:100%;background:#ffd27a;width:0}
+.prog{display:flex;align-items:center;gap:8px}.prog i{display:block;width:90px;height:6px;border-radius:3px;background:var(--topline);overflow:hidden}.prog i b{display:block;height:100%;background:#ffd27a;width:0}
 </style>
 <header class="top">
   <div class="brand"><span class="glyph" aria-hidden="true">♞</span>Coach d'échecs</div>
@@ -58,12 +59,13 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
   </nav>
   <div class="status" id="status"><span class="chip off">Chargement…</span></div>
   <div class="zoomctl" role="group" aria-label="Taille de l'affichage"><button class="sndbtn" id="zoomOut" aria-label="Réduire la taille">A−</button><button class="sndbtn" id="zoomIn" aria-label="Agrandir">A+</button><button class="sndbtn small hide" id="zoomAuto" title="Revenir à la taille automatique">auto</button></div>
+  <button class="sndbtn" id="themeBtn" aria-label="Thème clair ou sombre" title="Thème clair ou sombre">☀️</button>
   <button class="sndbtn" id="sndBtn" aria-pressed="true" aria-label="Sons" title="Sons">🔊</button>
   <claude-share></claude-share>
 </header>
 
 <style>
-.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:light-dark(#fff4d6,#3a2e12);border-bottom:1px solid var(--line)}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:light-dark(#fff4d6,#332d22);border-bottom:1px solid var(--line)}
 .banner p{margin:0;flex:1 1 280px}
 .cadbar{display:flex;gap:6px 18px;align-items:flex-start;padding:10px 16px;border-bottom:1px solid var(--line);overflow-x:auto;background:var(--panel)}
 .cadgrp{display:flex;gap:6px;align-items:center;flex:none}
@@ -106,13 +108,14 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
   .stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
   @media(max-width:1180px){.stage{grid-template-columns:minmax(0,1fr)}}
   .bcol{display:grid;grid-template-columns:22px auto;gap:8px;align-items:stretch;justify-content:start}
-  .board{width:max(260px,min(560px,calc(100vw / var(--z,1) - 72px),calc(100vh / var(--z,1) - 320px)));aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);position:relative;border-radius:6px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.18);container-type:inline-size;user-select:none}
+  .board{width:max(260px,min(560px,calc(100vw / var(--z,1) - 72px),calc(100vh / var(--z,1) - 320px)));aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);position:relative;border-radius:6px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,.35);container-type:inline-size;user-select:none}
   .sq{position:relative;display:grid;place-items:center}.sq.l{background:var(--sq-l)}.sq.d{background:var(--sq-d)}
+  .sq.l,.sq.d{background-image:repeating-linear-gradient(96deg,rgba(255,255,255,.045) 0 2px,rgba(0,0,0,.03) 2px 6px,rgba(255,255,255,0) 6px 11px),linear-gradient(165deg,rgba(255,255,255,.07),rgba(0,0,0,.07))}.sq.d{background-image:repeating-linear-gradient(84deg,rgba(0,0,0,.06) 0 2px,rgba(255,255,255,.03) 2px 5px,rgba(0,0,0,0) 5px 10px),linear-gradient(165deg,rgba(255,255,255,.05),rgba(0,0,0,.1))}
   .sq.hl::before{content:"";position:absolute;inset:0;background:rgba(255,205,40,.42)}
   .sq.ck::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(230,30,30,.75),rgba(230,30,30,0) 70%)}
   .pc{font-size:10.6cqw;line-height:1;position:relative;z-index:1;transform:translateY(-3%)}
-  .pc.w{color:#fff;-webkit-text-stroke:1.3px #1a1a1a;paint-order:stroke fill;text-shadow:0 2px 2px rgba(0,0,0,.25)}
-  .pc.b{color:#151515;text-shadow:0 1px 1px rgba(255,255,255,.25)}
+  .pc.w{color:#f6efe3;-webkit-text-stroke:1.3px #2a231c;paint-order:stroke fill;text-shadow:0 2px 3px rgba(0,0,0,.35)}
+  .pc.b{color:#2a2520;-webkit-text-stroke:1px #6d6359;paint-order:stroke fill;text-shadow:0 2px 3px rgba(0,0,0,.35)}
   .cf,.cr{position:absolute;font-size:2.1cqw;font-weight:700;z-index:1}.cf{right:4%;bottom:2%}.cr{left:4%;top:2%}
   .sq.l .cf,.sq.l .cr{color:var(--sq-d)}.sq.d .cf,.sq.d .cr{color:var(--sq-l)}
   .arrows{position:absolute;inset:0;pointer-events:none;z-index:2}
@@ -176,8 +179,8 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 .prios{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .prio{border-radius:14px;padding:16px 18px;background:var(--wood);color:var(--cream);display:grid;gap:8px;align-content:start}
 .prio .rk{font:800 14px Archivo,sans-serif;color:#ffd27a}.prio h3{font-size:21px}.prio p{margin:0}
-.prio .stat{font-size:14px;color:#e8d8c6}
-.exs{display:flex;gap:6px;flex-wrap:wrap}.exs button{min-height:36px;border-radius:8px;border:1px solid #6b4c37;background:transparent;color:var(--cream);padding:0 10px;font-size:13px}
+.prio .stat{font-size:14px;color:var(--topmute)}
+.exs{display:flex;gap:6px;flex-wrap:wrap}.exs button{min-height:36px;border-radius:8px;border:1px solid var(--topline);background:transparent;color:var(--cream);padding:0 10px;font-size:13px}
 .hlist{display:grid;gap:10px}
 .hitem{border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid;gap:6px}
 .hitem h3{font-size:17px}.hitem p{margin:0}.hitem .exs button{border-color:var(--line);color:var(--ink)}
@@ -3149,7 +3152,7 @@ function iaLoad() {
   const url = typeof o.url === 'string' && iaUrlOk(o.url) ? o.url.replace(/\/+$/, '') : IA_DEF_URL;
   return { on: o.on === true, url, model: typeof o.model === 'string' ? o.model.slice(0, 100) : '' };
 }
-const IA = { cfg: iaLoad(), test: null, models: [], res: new Map(), busy: new Set(), noThink: new Set(), prompts: new Map() };
+const IA = { cfg: iaLoad(), test: null, models: [], res: new Map(), busy: new Set(), noThink: new Set(), prompts: new Map(), again: new Map() };
 function iaSave() { try { localStorage.setItem(IA_KEY, JSON.stringify(IA.cfg)); } catch (e) { /* réglage gardé pour cette visite */ } }
 function iaReady() { return IA.cfg.on && !!IA.cfg.model; }
 
@@ -3216,9 +3219,18 @@ function iaBadMoves(text, allowed) {
   return bad;
 }
 function iaClean(t) { return String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^\s*#+\s*/gm, '').trim(); }
-async function iaChat(user, allowed) {
-  const base = { model: IA.cfg.model, stream: false, keep_alive: '15m', options: { temperature: 0.8, num_ctx: 4096 } };
+// « Autre explication » : on renvoie le texte précédent et on impose un angle différent, sinon le modèle paraphrase.
+const IA_ANGLES = [
+  'raconte-le du point de vue de l\'adversaire : ce qu\'il espérait, et comment le joueur aurait pu le contrer',
+  'pars d\'une image ou d\'une analogie concrète tirée de la vie courante, puis reviens aux faits de la fiche',
+  'commence par une question posée au joueur, puis réponds-y avec les faits de la fiche',
+  'donne une règle pratique très courte, facile à retenir pendant une partie, puis montre où elle s\'applique dans la fiche',
+  'explique ce qu\'un joueur plus fort aurait regardé en premier dans cette situation, et dans quel ordre',
+];
+async function iaChat(user, allowed, prev, n) {
+  const base = { model: IA.cfg.model, stream: false, keep_alive: '15m', options: { temperature: prev ? 0.95 : 0.8, num_ctx: 4096 } };
   const msgs = [{ role: 'system', content: IA_SYS }, { role: 'user', content: user }];
+  if (prev) msgs.push({ role: 'assistant', content: prev }, { role: 'user', content: 'Le joueur a déjà lu ce texte et veut autre chose, pas une paraphrase. Réécris-le avec un angle vraiment différent : ' + IA_ANGLES[(n || 0) % IA_ANGLES.length] + '. Ne reprends ni le même plan, ni les mêmes formulations, ni le même conseil final. Mêmes règles qu\'avant, même longueur.' });
   const ask = async m => {
     let j;
     if (IA.noThink.has(IA.cfg.model)) j = await iaFetch('/api/chat', { ...base, messages: m }, 240000);
@@ -3326,19 +3338,22 @@ function iaBox(key, label, again) {
   if (!r) h = btn('✨ ' + label, false);
   else if (r.pending) h = '<p class="small mute"><span class="iaspin" aria-hidden="true"></span> L\'IA locale rédige… (de quelques secondes à une minute selon ton PC)</p>';
   else if (r.err) h = '<p class="small" style="color:var(--blun)">' + esc(r.err) + '</p><div class="row">' + btn('Réessayer') + '</div>';
-  else h = '<div class="iatext">' + iaText(r.text) + '</div><div class="row"><span class="small mute">Rédigé par l\'IA locale (' + esc(r.model) + ') à partir des calculs de Stockfish. Les coups cités sont vérifiés.</span>' + btn(again || 'Autre explication') + '</div>';
+  else h = '<div class="iatext">' + iaText(r.text) + '</div><div class="row"><span class="small mute">Rédigé par l\'IA locale (' + esc(r.model) + ') à partir des calculs de Stockfish. Les coups cités sont vérifiés.</span>' + (again === '-' ? '' : btn(again || 'Autre explication')) + '</div>';
   return '<div class="iabox" data-iakey="' + esc(key) + '" data-ialabel="' + esc(label) + '" data-iaagain="' + esc(again || '') + '">' + h + '</div>';
 }
 function iaPaint(key) { for (const el of document.querySelectorAll('.iabox')) if (el.dataset.iakey === key) el.outerHTML = iaBox(key, el.dataset.ialabel, el.dataset.iaagain); }
 function iaAsk(key) {
   if (!iaReady()) { setView('import'); return; }
   const [kind, a, b] = key.split('|');
+  const old = IA.res.get(key), prev = old && old.text ? old.text : null;
+  const n = IA.again.get(key) || 0;
+  if (prev) IA.again.set(key, n + 1);
   if (kind === 'm' || kind === 'g') {
     const g = state.games.get(a), ins = getIns(g);
     if (!g || !ins || !g.me) return;
-    if (kind === 'm') { const k = +b; iaRun(key, () => iaChat(iaMovePrompt(g, ins, k), iaAllowed(g, [g.an.e[k] && g.an.e[k].p, g.an.e[k + 1] && g.an.e[k + 1].p]))); }
-    else { const P = iaGamePrompt(g, ins); iaRun(key, () => iaChat(P.prompt, P.allowed)); }
-  } else if (IA.prompts.has(key)) { const P = IA.prompts.get(key); iaRun(key, () => iaChat(P, new Set())); }
+    if (kind === 'm') { const k = +b; iaRun(key, () => iaChat(iaMovePrompt(g, ins, k), iaAllowed(g, [g.an.e[k] && g.an.e[k].p, g.an.e[k + 1] && g.an.e[k + 1].p]), prev, n)); }
+    else { const P = iaGamePrompt(g, ins); iaRun(key, () => iaChat(P.prompt, P.allowed, prev, n)); }
+  } else if (IA.prompts.has(key)) { const P = IA.prompts.get(key); iaRun(key, () => iaChat(P, new Set(), prev, n)); }
 }
 
 // --- Réglages (vue Importer & sauvegarde)
@@ -3536,7 +3551,8 @@ function seanceDone() {
   const key = 'd|' + sess.id;
   IA.prompts.set(key, iaDebriefPrompt(res, sess));
   if (!IA.res.has(key)) setTimeout(() => iaAsk(key), 0);
-  return '<div class="box" style="margin-bottom:16px"><h2>Débrief du coach (IA)</h2>' + iaBox(key, 'Débrief de la séance', 'Autre débrief') + '</div>';
+  const fails = res.filter(r => r.res !== 'clean').length;
+  return '<div class="box" style="margin-bottom:16px"><h2>Débrief du coach (IA)</h2>' + iaBox(key, 'Débrief de la séance', '-') + (fails ? '<div class="row"><button class="btn sm pri" data-act="redoFails">Refaire tout de suite ' + (fails > 1 ? fails + ' positions pas réussies' : 'la position pas réussie') + ' du premier coup ▸</button></div>' : '') + '</div>';
 }
 
 // ---------------- Rendu : import et sauvegarde
@@ -3624,6 +3640,7 @@ document.addEventListener('click', async ev => {
   if (t.classList.contains('lm') && t.dataset.vi != null) { if (state.var) { state.var.idx = +t.dataset.vi; state.sel = null; renderPly(); } return; }
   if (t.id === 'stopAn') { stopAnalysis(); return; }
   if (t.id === 'zoomIn' || t.id === 'zoomOut') { const z = curZoom() * (t.id === 'zoomIn' ? 1.1 : 1 / 1.1); setZoom(Math.round(Math.max(0.7, Math.min(2.5, z)) * 100) / 100); return; }
+  if (t.id === 'themeBtn') { const th = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = th; try { localStorage.setItem('coach-echecs-theme', th); } catch (e) { /* réglage pour cette visite */ } t.textContent = th === 'light' ? '🌙' : '☀️'; return; }
   if (t.id === 'zoomAuto') { setZoom('auto'); return; }
   if (t.id === 'sndBtn') { state.settings.sound = !state.settings.sound; pushSettings(); renderSnd(); if (state.settings.sound) sfx('move'); return; }
   if (t.id === 'instApp' || t.dataset.act === 'install') { try { state.install = await state.desk.install.request(); } catch (e) { /* refus */ } renderStatus(); renderLayers(); return; }
@@ -3645,6 +3662,7 @@ document.addEventListener('click', async ev => {
   const g = state.games.get(state.cur);
   if (a === 'ia') iaAsk(t.dataset.ia);
   else if (a === 'seance') startSeance();
+  else if (a === 'redoFails') { const L = (T.results || []).filter(r => r.res !== 'clean').map(r => ({ ...r.x, requeued: true })); if (L.length) { T.nextSession = T.session ? { ...T.session, id: Date.now(), saved: true } : null; T.done = false; startSeries(L); } }
   else if (a === 'iaTest') iaTest();
   else if (a === 'goImport') setView('import');
   else if (a === 'closeImp') { state.impNote = null; renderBanners(); }
@@ -3711,6 +3729,7 @@ addEventListener('claude:export', e => { try { e.detail.setRows('#glist', filter
 
 // ---------------- Démarrage
 applyZoom();
+if (document.documentElement.dataset.theme === 'light') $('themeBtn').textContent = '🌙';
 renderAll();
 await loadLocal();
 applyNames(false);
