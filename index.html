@@ -50,6 +50,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 <header class="top">
   <div class="brand"><span class="glyph" aria-hidden="true">♞</span>Coach d'échecs</div>
   <nav class="tabs" role="tablist" aria-label="Vues">
+    <button role="tab" id="t-today" aria-selected="false" data-view="today">Aujourd'hui</button>
     <button role="tab" id="t-games" aria-selected="true" data-view="games">Parties</button>
     <button role="tab" id="t-habits" aria-selected="false" data-view="habits">Mes habitudes</button>
     <button role="tab" id="t-train" aria-selected="false" data-view="train">Entraînement</button>
@@ -89,6 +90,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 .gstat{text-align:right;font-size:13px;line-height:1.3}.gstat .bl{color:var(--blun);font-weight:700}
 .empty{padding:24px;text-align:center}
 </style>
+<section id="v-today" class="hide" aria-label="Aujourd'hui"></section>
 <section id="v-games" aria-label="Parties">
   <aside class="side">
     <input id="search" type="search" placeholder="Chercher un adversaire, une ouverture…" aria-label="Chercher">
@@ -164,6 +166,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 </section>
 
 <style>
+#v-today{padding:20px 20px 40px;display:grid;gap:22px;max-width:1240px;margin:0 auto}
 #v-habits{padding:20px 20px 40px;display:grid;gap:22px;max-width:1240px;margin:0 auto}
 .hhead h1{font-size:clamp(26px,3.6vw,44px);max-width:900px}
 .hhead p{margin:8px 0 0;color:var(--mute);max-width:760px}
@@ -235,6 +238,9 @@ td.num,th.num{text-align:right}
 textarea{width:100%;min-height:260px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:12px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
 .field{display:grid;gap:6px}.field label{font-weight:600}
 .field input[type=text],.field select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.seance{margin:0;padding-left:20px;display:grid;gap:4px}
+.iabox{display:grid;gap:8px;border-top:1px dashed var(--line);padding-top:10px}.iatext{border-left:3px solid var(--acc);padding-left:12px;display:grid;gap:6px}.iatext p,.iatext ul{margin:0}.iatext ul{padding-left:20px}
+.iaspin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:iaspin 1s linear infinite;vertical-align:-2px}@keyframes iaspin{to{transform:rotate(360deg)}}
 .check{display:flex;gap:10px;align-items:flex-start;min-height:44px}.check input{width:20px;height:20px;margin-top:3px;flex:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .msg{border-radius:10px;padding:10px 14px;background:var(--panel)}.msg.err{background:light-dark(#fde8e8,#3b1717)}.msg.ok{background:light-dark(#e5f5ec,#13301f)}
@@ -277,6 +283,8 @@ footer a{color:inherit}
     </div>
   </div>
 
+  <div class="box" id="iaBox" style="margin-bottom:16px"></div>
+
   <div class="grid2">
     <div class="box">
       <h2>Où sont sauvegardées tes parties</h2>
@@ -297,7 +305,7 @@ footer a{color:inherit}
 </main>
 
 <footer>
-  Analyse : <a href="https://github.com/nmrugg/stockfish.js" rel="noopener">Stockfish.js 18 lite</a> (GPLv3, <a href="./stockfish-license.txt">licence</a>), calculé sur ton appareil. Règles du jeu : <a href="https://github.com/jhlywa/chess.js" rel="noopener">chess.js</a> (<a href="./chessjs-license.txt">licence BSD</a>). Noms d'ouvertures : <a href="https://github.com/lichess-org/chess-openings" rel="noopener">lichess chess-openings</a> (CC0). Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish, pas d'une IA générative.
+  Analyse : <a href="https://github.com/nmrugg/stockfish.js" rel="noopener">Stockfish.js 18 lite</a> (GPLv3, <a href="./stockfish-license.txt">licence</a>), calculé sur ton appareil. Règles du jeu : <a href="https://github.com/jhlywa/chess.js" rel="noopener">chess.js</a> (<a href="./chessjs-license.txt">licence BSD</a>). Noms d'ouvertures : <a href="https://github.com/lichess-org/chess-openings" rel="noopener">lichess chess-openings</a> (CC0). Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish. L'IA locale, si tu l'actives, ne fait que rédiger à partir de ces faits, sur ton PC.
 </footer>
 
 <script type="module">
@@ -2028,6 +2036,7 @@ function summaryHtml(g, ins) {
   h += '<div class="box"><h2>' + (me ? 'Tes moments clés' : 'Moments clés') + '</h2>';
   if (!errs.length) h += '<p class="mute" style="margin:0">Aucune erreur ni gaffe' + (me ? ' de ta part' : '') + ' dans cette partie. Bien joué.</p>';
   else h += '<div class="moments">' + errs.map(p => '<button class="moment" data-ply="' + (p.k + 1) + '"><span class="badge ' + p.cls + '">' + CLS_NAME[p.cls] + ' ' + CLS_SYM[p.cls] + '</span><span><b>' + esc(moveLabel(p.k, startTurn) + ' ' + g.moves[p.k]) + '</b> · ' + esc(TAGS[p.tags[0]] ? TAGS[p.tags[0]][0] : '') + ' <span class="mute small">(' + PHASE_NAME[p.phase].toLowerCase() + ')</span></span></button>').join('') + '</div>';
+  if (iaReady() && me) h += iaBox('g|' + g.id, 'Bilan de la partie par le coach (IA)', 'Autre bilan');
   return h + '</div>';
 }
 function renderMoves() {
@@ -2525,6 +2534,7 @@ function renderPly() {
       }
       if (g.clk && typeof g.clk[k] === 'number') m += '<p class="small mute">Pendule après le coup : ' + fmtClock(g.clk[k]) + '</p>';
       if ((p.cls === 'mistake' || p.cls === 'blunder' || p.cls === 'inaccuracy') && E[k].b) m += '<div class="row"><button class="btn sm pri" data-act="retry" data-k="' + k + '">↺ Réessayer ce coup</button></div>';
+      if (iaReady() && g.me && p.side === g.me && p.cls !== 'best') m += iaBox('m|' + g.id + '|' + k, 'Explication du coach (IA)');
     }
   }
   $('mcard').innerHTML = m;
@@ -2609,6 +2619,7 @@ function renderHabits() {
   let h = periodBar;
   h += '<div class="hhead"><h1>' + (top.length ? 'Priorité n°1 : ' + esc(top[0].title.charAt(0).toLowerCase() + top[0].title.slice(1)) : (R.nAn ? 'Rien d\'alarmant détecté sur cette période' : 'Analyse tes parties pour révéler tes habitudes')) + '</h1><p>' + esc(scope) + ' · ' + R.n + ' ' + pl(R.n, 'partie') + (span ? ' du ' + dfr(span.from) + ' au ' + dfr(span.to) : '') + ', dont ' + R.nAn + ' ' + pl(R.nAn, 'analysée') + ' par Stockfish.' + (noSide ? ' ' + noSide + ' sans camp défini (ignorées).' : '') + (nBots ? ' ' + nBots + ' contre des bots exclues.' : '') + ' Les parties récentes comptent plus : une partie de ' + HALF_LIFE_DAYS + ' jours de plus compte moitié moins.' + (split ? ' Tendances : tes ' + split.recent + ' dernières parties comparées aux ' + split.old + ' précédentes.' : ' Tendances disponibles à partir de 6 parties.') + (R.nAn < 5 ? ' Avec moins de 5 parties analysées, prends ces résultats avec des pincettes.' : '') + '</p></div>';
   h += '<div class="kpis"><div class="kpi"><b>' + (played ? pct(score, played) + ' %' : '–') + '</b><span>Score (' + R.res.win + ' G · ' + R.res.draw + ' N · ' + R.res.loss + ' P)</span></div><div class="kpi"><b>' + (avgAcc == null ? '–' : Math.round(avgAcc) + ' %') + '</b><span>Précision moyenne</span></div><div class="kpi"><b>' + (R.nAn ? fmt1(R.err.blunder / R.nAn) : '–') + '</b><span>Gaffes par partie</span></div><div class="kpi"><b>' + (R.nAn ? fmt1(R.err.mistake / R.nAn) : '–') + '</b><span>Erreurs par partie</span></div></div>';
+  if (iaReady() && R.nAn) { const hk = ['h', state.period, state.filter.cat, state.filter.key || '', R.n, R.nAn].join('|'); IA.prompts.set(hk, iaHabitsPrompt(games, { R, habits, fixed, avgAcc })); h += '<div class="box" style="margin-bottom:16px"><h2>Bilan du coach (IA)</h2>' + iaBox(hk, 'Faire le bilan de mes parties', 'Autre bilan') + '</div>'; }
   if (top.length) h += '<div class="prios">' + top.map((x, i) => '<div class="prio"><span class="rk">PRIORITÉ ' + (i + 1) + ' ' + trendTag(x.trend) + '</span><h3>' + esc(x.title) + '</h3><span class="stat">' + esc(x.stat) + '</span>' + subk(x) + '<p>' + esc(x.advice) + '</p>' + exBtns(x.ex) + trainBtn(x) + '</div>').join('') + '</div>';
   if (rest.length) h += '<div class="box"><h2>Autres points à travailler</h2><div class="hlist">' + rest.map(x => '<div class="hitem"><h3>' + esc(x.title) + ' ' + trendTag(x.trend) + '</h3><span class="small mute">' + esc(x.stat) + '</span>' + subk(x) + '<p>' + esc(x.advice) + '</p>' + exBtns(x.ex) + trainBtn(x) + '</div>').join('') + '</div></div>';
   if (fixed.length || goods.length) h += '<div class="box"><h2>Ce qui va bien</h2><ul class="good-list">' + fixed.map(x => '<li><b>Corrigé : ' + esc(x.title.charAt(0).toLowerCase() + x.title.slice(1)) + '.</b> Présent dans tes anciennes parties (' + esc(x.stat) + '), absent de tes ' + x.recent + ' dernières.</li>').join('') + goods.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
@@ -2720,6 +2731,7 @@ function buildSeries(P, n) {
 function startSeries(list) {
   if (!list.length) return;
   T.series = list.slice(); T.i = 0; T.results = [];
+  T.session = T.nextSession || null; T.nextSession = null;
   startPuzzle(T.series[0]);
 }
 function startPuzzle(x) {
@@ -3030,6 +3042,7 @@ function renderTrain() {
     const mk = Object.entries(missed).sort((a, b) => b[1] - a[1]);
     h += '<div class="box done-box"><h2>Série terminée</h2><p><b>' + c.clean + '</b> du premier coup · <b>' + c.helped + '</b> avec aide · <b>' + c.fail + '</b> à revoir</p>' + (mk.length ? '<p class="small">Ce qui t\'a posé problème : ' + esc(mk.map(([k, n]) => k.toLowerCase() + (n > 1 ? ' (' + n + ')' : '')).join(', ')) + '. Ces positions reviendront dans les prochains jours.</p>' : '<p class="small">Parfait. Ces positions reviendront plus tard pour vérifier que c\'est acquis.</p>') + '</div>';
   }
+  if (T.done && T.results.length && T.session) h += seanceDone();
   h += '<div class="hhead"><h1>Entraînement sur tes parties</h1><p>Des positions de tes propres parties où tu t\'es trompé. Trouve le bon coup, puis lis ce qui s\'est passé et ce qu\'il faut retenir. Une position ratée revient le lendemain, puis de plus en plus espacée quand tu la réussis : c\'est ce qui la fait rentrer en mémoire.' + (nBots ? ' Parties contre des bots exclues.' : '') + ' Le filtre de cadence en haut s\'applique aussi ici.</p></div>';
   h += '<div class="kpis"><div class="kpi"><b>' + P.length + '</b><span>Positions tirées de tes parties</span></div><div class="kpi"><b>' + worked.length + '</b><span>Déjà travaillées</span></div><div class="kpi"><b>' + due + '</b><span>À revoir aujourd\'hui</span></div><div class="kpi"><b>' + mastered + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div><div class="kpi"><b>' + (att ? pct(okFirst, att) + ' %' : '–') + '</b><span>Réussite du premier coup</span></div></div>';
   h += '<div class="box"><h2>Choisis un thème</h2><div class="row" role="group" aria-label="Thème">' + TRAIN_GROUPS.map(([id, lbl, fn]) => { const nn = P.filter(fn).length; return '<button class="cad" data-tgroup="' + id + '" aria-pressed="' + (T.group === id) + '"' + (nn ? '' : ' disabled') + '>' + lbl + '<span>' + nn + '</span></button>'; }).join('') + '</div>';
@@ -3109,9 +3122,10 @@ document.addEventListener('click', ev => {
     renderTrain();
     return;
   }
-  if (t.dataset.trainGroup) { T.group = t.dataset.trainGroup; T.cur = null; T.done = false; setView('train'); return; }
+  if (t.dataset.trainGroup) { T.group = t.dataset.trainGroup; T.cur = null; T.done = false; T.session = null; setView('train'); return; }
   const a = t.dataset.tr;
   if (!a) return;
+  if (a === 'start' || a === 'drills') T.session = null;
   if (a === 'start') { const grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0]; T.done = false; startSeries(buildSeries((T.lastPool || trainPool(scopeGames().games)).filter(grp[2]), 10)); }
   else if (a === 'drills') { T.done = false; startSeries((T.lastDrills || []).map(drillItem)); }
   else if (a === 'hint') trainHint();
@@ -3122,6 +3136,408 @@ document.addEventListener('click', ev => {
   else if (a === 'skip' || a === 'next') nextPuzzle();
   else if (a === 'quit') { T.cur = null; T.series = null; T.done = T.results.length > 0; renderTrain(); }
 });
+
+// ---------------- IA locale (Ollama, sur le PC du joueur)
+// L'IA ne juge jamais la position : elle rédige à partir d'une fiche de faits calculés par Stockfish.
+// Garde-fou : tout coup cité qui n'est pas dans la fiche fait rejeter le texte.
+const IA_KEY = 'coach-echecs-ia';
+const IA_DEF_URL = 'http://localhost:11434';
+function iaUrlOk(u) { try { const x = new URL(u); return (x.protocol === 'http:' || x.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(x.hostname); } catch (e) { return false; } }
+function iaLoad() {
+  let o = {};
+  try { o = JSON.parse(localStorage.getItem(IA_KEY) || '{}') || {}; } catch (e) { o = {}; }
+  const url = typeof o.url === 'string' && iaUrlOk(o.url) ? o.url.replace(/\/+$/, '') : IA_DEF_URL;
+  return { on: o.on === true, url, model: typeof o.model === 'string' ? o.model.slice(0, 100) : '' };
+}
+const IA = { cfg: iaLoad(), test: null, models: [], res: new Map(), busy: new Set(), noThink: new Set(), prompts: new Map() };
+function iaSave() { try { localStorage.setItem(IA_KEY, JSON.stringify(IA.cfg)); } catch (e) { /* réglage gardé pour cette visite */ } }
+function iaReady() { return IA.cfg.on && !!IA.cfg.model; }
+
+async function iaFetch(path, body, ms) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(IA.cfg.url + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
+    let j = null;
+    try { j = await r.json(); } catch (e) { j = null; }
+    if (!r.ok) { const err = new Error((j && j.error) || ('HTTP ' + r.status)); err.http = r.status; throw err; }
+    return j;
+  } catch (e) {
+    if (e.name === 'AbortError') { const err = new Error('timeout'); err.timeout = true; throw err; }
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+// Ollama tourne-t-il (même si le site n'est pas autorisé) ? Une requête « no-cors » aboutit dans ce cas.
+async function iaAlive() {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try { await fetch(IA.cfg.url + '/', { mode: 'no-cors', signal: ctl.signal }); return true; } catch (e) { return false; } finally { clearTimeout(timer); }
+}
+async function iaTest() {
+  IA.test = { state: 'wait' }; renderIa();
+  try {
+    const j = await iaFetch('/api/tags', null, 8000);
+    IA.models = ((j && j.models) || []).map(m => String(m.name || m.model || '')).filter(Boolean).sort();
+    if (!IA.models.length) IA.test = { state: 'warn', msg: 'Ollama répond, mais aucun modèle n\'est installé. Télécharge-en un (voir la procédure ci-dessous), puis reteste.' };
+    else {
+      if (!IA.models.includes(IA.cfg.model)) { IA.cfg.model = IA.models[0]; iaSave(); }
+      IA.test = { state: 'ok', msg: 'Connecté à Ollama. ' + IA.models.length + ' ' + pl(IA.models.length, 'modèle installé', 'modèles installés') + '.' };
+    }
+  } catch (e) {
+    const alive = !e.http && await iaAlive();
+    IA.test = { state: 'err', msg: e.http ? 'Ollama a répondu par une erreur : ' + e.message : alive ? 'Ollama tourne, mais refuse les requêtes de ce site. Ajoute « ' + location.origin + ' » à la variable OLLAMA_ORIGINS, puis quitte et relance Ollama.' : 'Ollama ne répond pas à ' + IA.cfg.url + '. Vérifie qu\'il est lancé (icône près de l\'horloge). Si ton navigateur t\'a demandé l\'accès au réseau local et que tu as refusé, autorise-le dans les réglages du site.' };
+  }
+  renderIa();
+}
+
+const IA_SYS = 'Tu es un coach d\'échecs humain, chaleureux et direct. Tu écris en français et tu tutoies le joueur. '
+  + 'Tu reçois une fiche de faits calculés par le moteur Stockfish. Règles absolues : '
+  + '1) Tu n\'utilises que les faits de la fiche. Tu ne calcules aucune variante toi-même et tu n\'inventes aucune menace, aucune pièce, aucune case. '
+  + '2) Tu ne cites aucun coup qui n\'est pas écrit dans la fiche, et tu le recopies exactement comme dans la fiche (notation anglaise : K roi, Q dame, R tour, B fou, N cavalier). '
+  + '3) Pas de titre, pas de tableau, pas d\'emoji. '
+  + '4) Varie tes formulations et tes images d\'une fois sur l\'autre : le joueur s\'est lassé des explications toujours identiques. '
+  + '5) Si la fiche ne dit pas pourquoi un coup est meilleur, ne l\'invente pas : dis simplement ce que Stockfish recommande.';
+
+// Coups écrits dans un texte : notation anglaise ou française, avec pièce ou prise (les simples cases comme « e4 » sont ignorées).
+const IA_MOVE_RE = /(?<![A-Za-z0-9])(O-O(?:-O)?|0-0(?:-0)?|[KQRBNCFTD][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBNDTFC])?[+#]?|[a-h]x[a-h][1-8](?:=[QRBNDTFC])?[+#]?)(?![A-Za-z0-9])/g;
+const FR_PC = { C: 'N', F: 'B', T: 'R', D: 'Q' };
+function iaNorm(s) { return s.replace(/0/g, 'O').replace(/[+#!?]/g, ''); }
+function iaBadMoves(text, allowed) {
+  const ok = new Set([...allowed].map(iaNorm));
+  const bad = [];
+  for (const m of text.matchAll(IA_MOVE_RE)) {
+    const raw = iaNorm(m[1]);
+    const prom = s => s.replace(/=([DTFC])$/, (_, p) => '=' + FR_PC[p]);
+    const cands = [prom(raw)];
+    if (FR_PC[raw[0]]) cands.push(prom(FR_PC[raw[0]] + raw.slice(1)));
+    if (raw[0] === 'R') cands.push(prom('K' + raw.slice(1)));
+    if (!cands.some(c => ok.has(c))) bad.push(m[1]);
+  }
+  return bad;
+}
+function iaClean(t) { return String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^\s*#+\s*/gm, '').trim(); }
+async function iaChat(user, allowed) {
+  const base = { model: IA.cfg.model, stream: false, keep_alive: '15m', options: { temperature: 0.8, num_ctx: 4096 } };
+  const msgs = [{ role: 'system', content: IA_SYS }, { role: 'user', content: user }];
+  const ask = async m => {
+    let j;
+    if (IA.noThink.has(IA.cfg.model)) j = await iaFetch('/api/chat', { ...base, messages: m }, 240000);
+    else try { j = await iaFetch('/api/chat', { ...base, messages: m, think: false }, 240000); } catch (e) {
+      if (e.http === 400 && /think/i.test(e.message)) { IA.noThink.add(IA.cfg.model); j = await iaFetch('/api/chat', { ...base, messages: m }, 240000); }
+      else throw e;
+    }
+    return iaClean(j && j.message && j.message.content);
+  };
+  let text = await ask(msgs);
+  let bad = iaBadMoves(text, allowed);
+  if (bad.length) {
+    text = await ask([...msgs, { role: 'assistant', content: text }, { role: 'user', content: 'Ton texte cite ' + bad.join(', ') + ', qui ne figure pas dans la fiche. Réécris-le entièrement sans aucun coup absent de la fiche.' }]);
+    bad = iaBadMoves(text, allowed);
+  }
+  if (bad.length) { const e = new Error('L\'IA a cité un coup que Stockfish n\'a pas vérifié (' + bad.slice(0, 3).join(', ') + ') : texte écarté. Réessaie, ou garde l\'explication ci-dessus.'); e.guard = true; throw e; }
+  if (!text) throw new Error('L\'IA a renvoyé un texte vide.');
+  return text;
+}
+
+// --- Fiches de faits
+function iaElo(g, side) { return side === 'w' ? g.h.WhiteElo : g.h.BlackElo; }
+function iaGameHead(g) {
+  const tc = cadOf(g), me = g.me, opp = me === 'w' ? g.h.Black : g.h.White;
+  return ['Cadence : ' + CAT_NAME[tc.cat] + ' ' + tc.label,
+    'Le joueur a les ' + (me === 'w' ? 'blancs' : 'noirs') + (iaElo(g, me) ? ' (' + iaElo(g, me) + ' Elo)' : '') + ', contre ' + (opp || '?') + (iaElo(g, me === 'w' ? 'b' : 'w') ? ' (' + iaElo(g, me === 'w' ? 'b' : 'w') + ' Elo)' : ''),
+    'Ouverture : ' + openingOf(g).family].join('\n');
+}
+function iaTagHistory(t, exceptId) {
+  let n = 0, games = 0;
+  const list = [...state.games.values()].filter(x => x.an && x.me && x.id !== exceptId).sort((a, b) => gameTime(b) - gameTime(a)).slice(0, 50);
+  for (const x of list) { const F = getFacts(x); if (!F) continue; games++; if (F.tags && F.tags[t]) n++; }
+  return games ? 'Ce type d\'erreur (' + TAGS[t][0].toLowerCase() + ') apparaît dans ' + n + ' de ses ' + games + ' autres parties analysées les plus récentes.' : '';
+}
+function iaMoveFacts(g, ins, k) {
+  const E = g.an.e, p = ins.plies[k], st = ins.pos[0].turn, san = g.moves[k];
+  const best = (E[k] && E[k].p) || [], rep = (E[k + 1] && E[k + 1].p) || [];
+  const L = [iaGameHead(g), 'Phase : ' + PHASE_NAME[p.phase].toLowerCase() + ', coup ' + moveLabel(k, st) + ' ' + san];
+  if (k > 0) L.push('Coups précédents : ' + fmtLine(g.moves.slice(Math.max(0, k - 4), k), Math.max(0, k - 4), st));
+  L.push('Position avant le coup (FEN) : ' + ins.pos[k].fen);
+  L.push('Coup joué : ' + san + ', classé « ' + CLS_NAME[p.cls].toLowerCase() + ' » par Stockfish.');
+  L.push('Évaluation (+ = avantage blancs) : ' + evalText(E[k]) + ' avant, ' + evalText(E[k + 1]) + ' après.');
+  if (best.length && best[0] !== san) { const bt = (() => { try { return bestText(g, ins, k); } catch (e) { return ''; } })(); L.push('Meilleur coup selon Stockfish : ' + (bt || best[0]) + ' Suite : ' + fmtLine(best.slice(0, 6), k, st)); }
+  if (rep.length) L.push('Suite prévue par Stockfish après le coup joué : ' + fmtLine(rep.slice(0, 5), k + 1, st));
+  if (p.cls === 'mistake' || p.cls === 'blunder') {
+    for (const t of p.tags.slice(0, 2)) if (TAGS[t]) L.push('Type d\'erreur : ' + TAGS[t][0] + ' (' + TAGS[t][1] + ')');
+    try { L.push('Ce qui s\'est passé : ' + playedText(g, ins, k, errDetail(g, ins, k))); } catch (e) { /* pas de détail */ }
+    if (p.tags[0] && TAGS[p.tags[0]]) { const h = iaTagHistory(p.tags[0], g.id); if (h) L.push('Historique : ' + h); }
+  }
+  try { const c = clockText(g, ins, k); if (c) L.push('Pendule : ' + c); } catch (e) { /* pas de pendule */ }
+  return L.join('\n');
+}
+function iaAllowed(g, extra) { const s = new Set(g.moves); for (const l of extra) for (const x of l || []) s.add(x); return s; }
+function iaMovePrompt(g, ins, k) {
+  return 'Fiche de faits :\n' + iaMoveFacts(g, ins, k) + '\n\nExplique au joueur ce coup en 4 à 6 phrases : ce qui n\'allait pas (ou ce qui était mieux), l\'idée du meilleur coup, puis un réflexe concret à prendre la prochaine fois. Si l\'historique montre une habitude, fais le lien.';
+}
+function iaGamePrompt(g, ins) {
+  const me = g.me, st = ins.pos[0].turn, out = outcome(g);
+  const errs = ins.plies.filter(p => p.side === me && (p.cls === 'mistake' || p.cls === 'blunder')).sort((a, b) => b.drop - a.drop).slice(0, 6).sort((a, b) => a.k - b.k);
+  const L = [iaGameHead(g), 'Résultat : ' + ({ win: 'victoire', loss: 'défaite', draw: 'nulle' }[out] || 'inconnu') + (g.h.Termination ? ' (' + g.h.Termination + ')' : ''),
+    'Précision Stockfish : joueur ' + (ins.acc[me] == null ? '?' : Math.round(ins.acc[me]) + ' %') + ', adversaire ' + (ins.acc[me === 'w' ? 'b' : 'w'] == null ? '?' : Math.round(ins.acc[me === 'w' ? 'b' : 'w']) + ' %'),
+    'Erreurs du joueur : ' + ins.cnt[me].inaccuracy + ' imprécisions, ' + ins.cnt[me].mistake + ' erreurs, ' + ins.cnt[me].blunder + ' gaffes'];
+  errs.forEach((p, i) => {
+    let d = '';
+    try { d = playedText(g, ins, p.k, errDetail(g, ins, p.k)); } catch (e) { d = ''; }
+    const best = (g.an.e[p.k] && g.an.e[p.k].p) || [];
+    let c = ''; try { c = clockText(g, ins, p.k); } catch (e) { c = ''; }
+    L.push('Moment ' + (i + 1) + ' : ' + moveLabel(p.k, st) + ' ' + g.moves[p.k] + ' (' + CLS_NAME[p.cls].toLowerCase() + ', ' + PHASE_NAME[p.phase].toLowerCase() + ', évaluation ' + evalText(g.an.e[p.k]) + ' → ' + evalText(g.an.e[p.k + 1]) + ')' + (p.tags[0] && TAGS[p.tags[0]] ? '. Type : ' + TAGS[p.tags[0]][0] : '') + (d ? '. ' + d : '') + (best[0] ? ' Meilleur coup : ' + best[0] + '.' : '') + (c ? ' ' + c : ''));
+  });
+  const allowed = iaAllowed(g, errs.flatMap(p => [g.an.e[p.k] && g.an.e[p.k].p, g.an.e[p.k + 1] && g.an.e[p.k + 1].p]));
+  return { allowed, prompt: 'Fiche de faits :\n' + L.join('\n') + '\n\nFais le bilan de cette partie comme un coach, en un ou deux courts paragraphes : comment elle s\'est jouée, les moments qui ont décidé du résultat' + (errs.length ? '' : ' (aucune erreur grave du joueur)') + ', puis UNE leçon principale à retenir.' };
+}
+function iaHabitsPrompt(games, rep) {
+  const { R, habits, fixed, avgAcc } = rep;
+  const rec = games.filter(g => g.me).sort((a, b) => gameTime(b) - gameTime(a)).slice(0, 10);
+  const L = [R.n + ' parties sur la période, dont ' + R.nAn + ' analysées. Score : ' + R.res.win + ' victoires, ' + R.res.draw + ' nulles, ' + R.res.loss + ' défaites.',
+    'Précision moyenne : ' + (avgAcc == null ? '?' : Math.round(avgAcc) + ' %') + (R.nAn ? ', gaffes par partie : ' + (R.err.blunder / R.nAn).toFixed(1).replace('.', ',') : ''),
+    'Dernières parties (de la plus récente) : ' + rec.map(g => ({ win: 'G', loss: 'P', draw: 'N' }[outcome(g)] || '?') + ' ' + CAT_NAME[cadOf(g).cat].toLowerCase()).join(', ')];
+  habits.slice(0, 5).forEach((x, i) => L.push('Point faible ' + (i + 1) + ' : ' + x.title + ' (' + x.stat + ')' + (x.trend && TREND_TXT[x.trend] ? ', tendance : ' + TREND_TXT[x.trend] : '') + '. Conseil de l\'appli : ' + x.advice));
+  fixed.slice(0, 3).forEach(x => L.push('Corrigé récemment : ' + x.title));
+  return 'Fiche de faits (statistiques Stockfish sur ses parties) :\n' + L.join('\n') + '\n\nÉcris un bilan de coach de 2 courts paragraphes : ce qui progresse, ce qui coince le plus, puis un plan simple pour la semaine (2 ou 3 actions concrètes, en liste avec des tirets). Ne cite aucun coup.';
+}
+
+// --- Demandes et affichage
+function iaRun(key, fn) {
+  if (IA.busy.has(key)) return;
+  IA.busy.add(key); IA.res.set(key, { pending: true }); iaPaint(key);
+  fn().then(text => { IA.res.set(key, { text, model: IA.cfg.model, at: Date.now() }); if (key.startsWith('t|')) lsSet(IA_TODAY_KEY, { key, text, model: IA.cfg.model }); }, e => IA.res.set(key, { err: e.guard ? e.message : e.timeout ? 'L\'IA a mis trop de temps à répondre. Un modèle plus petit irait plus vite.' : e.http ? 'Ollama : ' + e.message : 'Impossible de joindre Ollama. Vérifie qu\'il tourne, puis « Tester la connexion » dans Importer & sauvegarde.' }))
+    .finally(() => { IA.busy.delete(key); iaPaint(key); });
+}
+function iaText(t) {
+  const lines = esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '$1').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  let h = '', ul = false;
+  for (const l of lines) {
+    const li = l.match(/^(?:[-•*]|\d+[.)])\s+(.*)$/);
+    if (li) { if (!ul) { h += '<ul>'; ul = true; } h += '<li>' + li[1] + '</li>'; }
+    else { if (ul) { h += '</ul>'; ul = false; } h += '<p>' + l + '</p>'; }
+  }
+  return h + (ul ? '</ul>' : '');
+}
+function iaBox(key, label, again) {
+  const r = IA.res.get(key);
+  const btn = (txt, pri) => '<button class="btn sm' + (pri ? ' pri' : '') + '" data-act="ia" data-ia="' + esc(key) + '">' + txt + '</button>';
+  let h = '';
+  if (!r) h = btn('✨ ' + label, false);
+  else if (r.pending) h = '<p class="small mute"><span class="iaspin" aria-hidden="true"></span> L\'IA locale rédige… (de quelques secondes à une minute selon ton PC)</p>';
+  else if (r.err) h = '<p class="small" style="color:var(--blun)">' + esc(r.err) + '</p><div class="row">' + btn('Réessayer') + '</div>';
+  else h = '<div class="iatext">' + iaText(r.text) + '</div><div class="row"><span class="small mute">Rédigé par l\'IA locale (' + esc(r.model) + ') à partir des calculs de Stockfish. Les coups cités sont vérifiés.</span>' + btn(again || 'Autre explication') + '</div>';
+  return '<div class="iabox" data-iakey="' + esc(key) + '" data-ialabel="' + esc(label) + '" data-iaagain="' + esc(again || '') + '">' + h + '</div>';
+}
+function iaPaint(key) { for (const el of document.querySelectorAll('.iabox')) if (el.dataset.iakey === key) el.outerHTML = iaBox(key, el.dataset.ialabel, el.dataset.iaagain); }
+function iaAsk(key) {
+  if (!iaReady()) { setView('import'); return; }
+  const [kind, a, b] = key.split('|');
+  if (kind === 'm' || kind === 'g') {
+    const g = state.games.get(a), ins = getIns(g);
+    if (!g || !ins || !g.me) return;
+    if (kind === 'm') { const k = +b; iaRun(key, () => iaChat(iaMovePrompt(g, ins, k), iaAllowed(g, [g.an.e[k] && g.an.e[k].p, g.an.e[k + 1] && g.an.e[k + 1].p]))); }
+    else { const P = iaGamePrompt(g, ins); iaRun(key, () => iaChat(P.prompt, P.allowed)); }
+  } else if (IA.prompts.has(key)) { const P = IA.prompts.get(key); iaRun(key, () => iaChat(P, new Set())); }
+}
+
+// --- Réglages (vue Importer & sauvegarde)
+function renderIa() {
+  const el = $('iaBox'); if (!el) return;
+  const t = IA.test, origin = location.origin;
+  let h = '<h2>IA locale (optionnel)</h2><p class="small mute" style="margin:0">Une IA qui tourne sur ton PC avec <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a> rédige des explications variées à partir des calculs de Stockfish. Tes parties ne quittent pas ton ordinateur.</p>';
+  if (inClaude) h += '<p class="small" style="margin:0">Dans la version Claude, la page n\'a pas accès à ton PC : utilise l\'IA locale depuis ton site GitHub.</p>';
+  h += '<label class="check"><input type="checkbox" id="iaOn"' + (IA.cfg.on ? ' checked' : '') + '> <span>Activer l\'IA locale</span></label>';
+  if (IA.cfg.on) {
+    h += '<div class="field"><label for="iaUrl">Adresse d\'Ollama</label><input type="text" id="iaUrl" value="' + esc(IA.cfg.url) + '" autocomplete="off" spellcheck="false"></div>';
+    h += '<div class="field"><label for="iaModel">Modèle</label>' + (IA.models.length ? '<select id="iaModel">' + IA.models.map(m => '<option' + (m === IA.cfg.model ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select>' : '<input type="text" id="iaModel" value="' + esc(IA.cfg.model) + '" placeholder="clique « Tester la connexion »" autocomplete="off" spellcheck="false">') + '</div>';
+    h += '<div class="row"><button class="btn pri sm" data-act="iaTest"' + (t && t.state === 'wait' ? ' disabled' : '') + '>Tester la connexion</button></div>';
+    if (t && t.msg) h += '<p class="small" style="margin:0;color:' + (t.state === 'ok' ? 'var(--best)' : t.state === 'warn' ? 'var(--mist)' : 'var(--blun)') + '">' + esc(t.msg) + '</p>';
+    else if (t && t.state === 'wait') h += '<p class="small mute" style="margin:0">Test en cours…</p>';
+    h += '<details class="small"><summary>Procédure d\'installation (Windows)</summary><ol>'
+      + '<li>Installe Ollama depuis <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a>.</li>'
+      + '<li>Ouvre PowerShell et télécharge un modèle, selon la mémoire de ta carte graphique : 8 à 12 Go → <code>ollama pull qwen3.5:9b</code>, 16 Go ou plus → <code>ollama pull gpt-oss:20b</code>, moins de 8 Go ou pas de carte graphique → <code>ollama pull qwen3.5:4b</code>.</li>'
+      + '<li>Autorise ce site : dans PowerShell, <code>setx OLLAMA_ORIGINS "' + esc(origin) + '"</code></li>'
+      + '<li>Quitte Ollama (clic droit sur son icône près de l\'horloge → Quit), puis relance-le depuis le menu Démarrer.</li>'
+      + '<li>Reviens ici et clique « Tester la connexion ». Si le navigateur demande l\'accès aux appareils du réseau local, accepte.</li></ol></details>';
+  }
+  el.innerHTML = h;
+}
+document.addEventListener('change', e => {
+  const id = e.target && e.target.id;
+  if (id === 'iaOn') { IA.cfg.on = e.target.checked; iaSave(); renderIa(); if (IA.cfg.on && !IA.test) iaTest(); if (state.view === 'games') renderPly(); }
+  else if (id === 'iaUrl') { const v = e.target.value.trim().replace(/\/+$/, ''); if (iaUrlOk(v)) { IA.cfg.url = v; iaSave(); IA.models = []; iaTest(); } else { IA.test = { state: 'err', msg: 'Adresse refusée : seule une adresse de ton propre PC (localhost ou 127.0.0.1) est acceptée.' }; renderIa(); } }
+  else if (id === 'iaModel') { IA.cfg.model = e.target.value.trim().slice(0, 100); iaSave(); IA.res.clear(); }
+});
+
+// ---------------- Aujourd'hui : séance du jour, objectif de la semaine, mot du coach
+// L'appli choisit les exercices (statistiques Stockfish) ; l'IA, si elle est activée, n'écrit que le message.
+const SEANCE_KEY = 'coach-echecs-seance';
+const IA_TODAY_KEY = 'coach-echecs-ia-jour';
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* indisponible */ } }
+const MODE_KEY = 'coach-echecs-mode';
+function seanceMode() { return lsGet(MODE_KEY) === 'vary' ? 'vary' : 'deep'; }
+function dayNum() { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+const VARY_THEMES = ['safety', 'tactic', 'mate', 'opening'];
+function seancePlan(rep, P, mode) {
+  const tr = rep.habits.filter(h => h.train && TRAIN_GROUPS.some(x => x[0] === h.train));
+  const grp = h => TRAIN_GROUPS.find(x => x[0] === h.train);
+  if (mode === 'vary') {
+    // Un thème différent chaque jour (parmi ceux qui ont des positions), plus 2 à revoir et 2 sur la priorité n°1.
+    const av = VARY_THEMES.filter(id => P.some(TRAIN_GROUPS.find(x => x[0] === id)[2]));
+    const theme = av.length ? av[dayNum() % av.length] : null;
+    const tg = theme && TRAIN_GROUPS.find(x => x[0] === theme);
+    const used = new Set(), out = [], parts = [], key = x => x.gid + '|' + x.k;
+    const take = (list, n, label) => { let c = 0; for (const x of buildSeries(list.filter(x => !used.has(key(x))), n)) { used.add(key(x)); out.push(x); c++; } if (c) parts.push([c, label]); };
+    if (tg) take(P.filter(tg[2]), 6, tg[1] + ' (thème du jour)');
+    take(P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= Date.now()), 2, 'positions ratées à revoir');
+    if (tr[0]) take(P.filter(grp(tr[0])[2]), 2, grp(tr[0])[1] + ' (priorité n°1)');
+    if (out.length < 10) take(P, 10 - out.length, 'autres positions de tes parties');
+    return { list: out, parts, h1: tr[0] || null, theme: tg ? tg[1] : null };
+  }
+  const h1 = tr[0] || null, h2 = tr.find(h => h1 && h.train !== h1.train) || null;
+  const used = new Set(), out = [], parts = [];
+  const key = x => x.gid + '|' + x.k;
+  const take = (list, n, label) => {
+    let c = 0;
+    for (const x of buildSeries(list.filter(x => !used.has(key(x))), n)) { used.add(key(x)); out.push(x); c++; }
+    if (c) parts.push([c, label]);
+  };
+  const now = Date.now();
+  if (h1) take(P.filter(grp(h1)[2]), 8, grp(h1)[1] + ' (priorité n°1)');
+  take(P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= now), 2, 'positions ratées à revoir');
+  if (h2 && out.length < 10) take(P.filter(grp(h2)[2]), 10 - out.length, grp(h2)[1] + ' (priorité n°2)');
+  if (out.length < 10) take(P, 10 - out.length, 'autres positions de tes parties');
+  const all = h1 ? P.filter(grp(h1)[2]) : [];
+  return { list: out, parts, h1, h2, mastery: h1 ? { n: all.length, ok: all.filter(x => tried(x.st) && x.st[0] >= 3).length, name: grp(h1)[1] } : null };
+}
+// Objectif de la semaine : nombre d'erreurs du type de la priorité n°1 par partie, 7 derniers jours contre avant.
+function weekGoal(games, h1) {
+  const d = h1 && HDEF.find(x => x.id === h1.id);
+  if (!d) return null;
+  const facts = games.filter(g => g.me).map(g => getFacts(g)).filter(f => f && f.an).sort((a, b) => b.ts - a.ts);
+  const since = Date.now() - 7 * 86400000;
+  const wk = facts.filter(f => f.ts >= since), old = facts.filter(f => f.ts < since).slice(0, 40);
+  const Rw = statsFor(wk), Ro = statsFor(old);
+  const ro = old.length >= 5 ? d.rate(Ro) : null;
+  if (!ro || ro.base !== Ro.nAn) return null; // objectif chiffré seulement pour un nombre d'erreurs par partie
+  const target = Math.max(0, Math.floor(ro.r * 0.6 * 10) / 10);
+  const rw = wk.length ? d.rate(Rw) : null;
+  return { before: ro.r, target, n: wk.length, now: rw ? rw.r : null };
+}
+// Défi du jour, à faire dans tes vraies parties : lié à la priorité (Approfondir) ou différent chaque jour (Varier).
+const DEFIS = {
+  hanging: 'Dans tes 3 prochaines parties, avant chaque coup de pièce : « la case d\'arrivée est-elle attaquée ? » Une seule pièce perdue gratuitement, et tu recommences le compte.',
+  tactics: 'Dans tes 3 prochaines parties, avant chaque coup : liste les échecs, prises et menaces de l\'adversaire. Pas de coup tant que ce n\'est pas fait.',
+  mates: 'Dans tes 3 prochaines parties : à chaque coup, regarde d\'abord tous tes échecs, puis tous ceux de l\'adversaire.',
+  missedWin: 'Dans tes 3 prochaines parties : après chaque coup adverse, cherche 5 secondes s\'il y a une pièce non défendue à prendre.',
+  missedPunish: 'Dans tes 3 prochaines parties : quand l\'adversaire joue un coup surprenant, demande-toi ce qu\'il a laissé tomber avant de répondre.',
+  fastErr: 'Joue 3 parties en t\'interdisant de jouer en moins de 3 secondes, sauf recapture évidente.',
+  lowTime: 'Joue 3 parties en gardant toujours au moins un tiers de ton temps au 20e coup.',
+};
+const DEFIS_VARY = [
+  'Rejoue ta dernière défaite ici, coup par coup, et trouve le moment où elle a basculé avant de regarder l\'analyse.',
+  'Joue 2 parties en 15|10 : profite du temps pour vérifier chaque coup adverse.',
+  'Dans tes prochaines parties, roque avant le 10e coup et compte combien de fois tu y arrives.',
+  'Fais 10 minutes de finales de pions contre Stockfish ou un ami : roi + pion contre roi.',
+  'Dans tes 3 prochaines parties, développe tes 4 pièces mineures avant de sortir ta dame.',
+  'Ouvre une partie gagnée ici et cherche ce qui aurait pu la faire basculer pour l\'adversaire.',
+  'Joue 3 parties et, à chaque échange, compte le matériel avant et après.',
+];
+function defiDuJour(S, mode) {
+  if (mode === 'deep' && S.h1 && DEFIS[S.h1.id]) return DEFIS[S.h1.id];
+  return DEFIS_VARY[dayNum() % DEFIS_VARY.length];
+}
+function iaTodayPrompt(rep, S, goal, games) {
+  const { R, habits } = rep;
+  const rec = games.filter(g => g.me && g.an).sort((a, b) => gameTime(b) - gameTime(a)).slice(0, 8);
+  const L = ['Parties analysées : ' + R.nAn + '. Dernières parties (de la plus récente) : ' + rec.map(g => ({ win: 'victoire', loss: 'défaite', draw: 'nulle' }[outcome(g)] || '?')).join(', ') + '.'];
+  habits.slice(0, 3).forEach((x, i) => L.push('Priorité ' + (i + 1) + ' : ' + x.title + ' (' + x.stat + ')' + (x.trend && TREND_TXT[x.trend] ? ', tendance : ' + TREND_TXT[x.trend] : '') + '. Conseil de l\'appli : ' + x.advice));
+  if (goal) L.push('Objectif de la semaine : moins de ' + fmt1(goal.target) + ' erreur(s) de ce type par partie (avant : ' + fmt1(goal.before) + '). Cette semaine : ' + (goal.n ? fmt1(goal.now) + ' sur ' + goal.n + ' partie(s)' : 'pas encore de partie') + '.');
+  L.push('Mode choisi par le joueur : ' + (S.theme ? 'varier (thème du jour : ' + S.theme + ')' : 'approfondir sa priorité n°1') + '.');
+  L.push('Défi du jour dans ses parties : ' + defiDuJour(S, S.theme ? 'vary' : 'deep'));
+  L.push('Séance prévue aujourd\'hui : ' + S.parts.map(p => p[0] + ' × ' + p[1]).join(', ') + '.');
+  return 'Fiche de faits (statistiques Stockfish sur ses parties) :\n' + L.join('\n') + '\n\nÉcris le message d\'accueil du coach pour la séance du jour, en 3 à 5 phrases : sur quoi on travaille aujourd\'hui et pourquoi, puis LA question à se poser à chaque exercice de la séance. Ne cite aucun coup. Commence directement, sans « Bonjour ».';
+}
+function iaDebriefPrompt(results, sess) {
+  const by = {};
+  for (const r of results) { const k = KIND_NAME[r.x.kind] || 'Autre'; (by[k] || (by[k] = { clean: 0, helped: 0, fail: 0 }))[r.res]++; }
+  const c = { clean: 0, helped: 0, fail: 0 }; for (const r of results) c[r.res]++;
+  const L = ['Thème principal de la séance : ' + (sess.title || 'positions variées'),
+    'Résultat : ' + results.length + ' positions, ' + c.clean + ' trouvées du premier coup, ' + c.helped + ' avec un indice ou un 2e essai, ' + c.fail + ' ratées.'];
+  for (const [k, v] of Object.entries(by)) L.push(k + ' : ' + v.clean + ' du premier coup, ' + v.helped + ' avec aide, ' + v.fail + ' ratées');
+  return 'Fiche de faits (résultats d\'une séance d\'exercices tirés de ses propres parties) :\n' + L.join('\n') + '\n\nFais le débrief de la séance en 3 à 5 phrases : ce qui est acquis, ce qui coince encore et ce que ça veut dire pour ses parties, puis une consigne pour sa prochaine partie. Ne cite aucun coup.';
+}
+function renderToday() {
+  const el = $('v-today'); if (!el) return;
+  if (!state.openingsReady) { el.innerHTML = '<div class="hhead"><h1>Chargement…</h1></div>'; return; }
+  const { games } = scopeGames();
+  if (!ensureFacts(el, games, 'today', '', renderToday)) return;
+  if (!games.some(g => g.an && g.me)) { el.innerHTML = '<div class="hhead"><h1>Ta séance du jour</h1><p>Importe et analyse quelques parties : l\'appli te dira ensuite sur quoi travailler, avec des exercices tirés de tes erreurs.</p></div><div class="row"><button class="btn pri" data-act="goImport">Importer des parties</button></div>'; return; }
+  const rep = buildReport(games, getFacts);
+  const mode = seanceMode();
+  const S = seancePlan(rep, trainPool(games), mode);
+  const h1 = rep.habits[0] || null;
+  const goal = weekGoal(games, S.h1 || h1);
+  T.plan = S;
+  const modeBar = '<div class="row" role="group" aria-label="Mode de la séance"><button class="cad" data-smode="deep" aria-pressed="' + (mode === 'deep') + '">Approfondir mon point faible</button><button class="cad" data-smode="vary" aria-pressed="' + (mode === 'vary') + '">Varier chaque jour</button></div>';
+  let h = modeBar + '<div class="hhead"><span class="small mute" style="font-weight:700;letter-spacing:.06em">TA SÉANCE DU JOUR · ' + (mode === 'vary' && S.theme ? 'THÈME DU JOUR' : 'PRIORITÉ N°1') + '</span><h1>' + (mode === 'vary' && S.theme ? esc(S.theme) : h1 ? esc(h1.title) : 'Rien d\'alarmant : on entretient') + '</h1>' + (h1 ? '<p>' + (mode === 'vary' ? 'Ta priorité n°1 reste au programme : ' + esc(h1.title.charAt(0).toLowerCase() + h1.title.slice(1)) + '.' : esc(h1.stat) + (h1.trend && TREND_TXT[h1.trend] ? ' · ' + esc(TREND_TXT[h1.trend]) : '')) + '</p>' : '') + '</div>';
+  // Mot du coach
+  let coach = '';
+  const tkey = 't|' + todayStr() + '|' + (h1 ? h1.id : '-') + '|' + state.filter.cat + '|' + mode;
+  if (iaReady()) {
+    IA.prompts.set(tkey, iaTodayPrompt(rep, S, goal, games));
+    const saved = lsGet(IA_TODAY_KEY);
+    if (!IA.res.has(tkey) && saved && saved.key === tkey && saved.text) IA.res.set(tkey, { text: saved.text, model: saved.model });
+    coach = iaBox(tkey, 'Écrire le mot du coach', 'Autre message');
+  } else coach = '<p style="margin:0">' + esc(h1 ? h1.advice : 'Continue à jouer et à analyser tes parties : l\'appli repère tes erreurs qui reviennent.') + '</p><p class="small mute" style="margin:0">Active l\'IA locale (Importer &amp; sauvegarde) pour un message de coach personnalisé chaque jour.</p>';
+  h += '<div class="grid2"><div class="box"><h2>Le mot du coach</h2>' + coach + '</div>';
+  // Objectif de la semaine
+  h += '<div class="box"><h2>Objectif de la semaine</h2>';
+  if (goal) {
+    const ok = goal.n >= 3 && goal.now <= goal.target;
+    h += '<p style="margin:0">Pas plus de <b>' + fmt1(goal.target) + '</b> par partie <span class="mute">(avant : ' + fmt1(goal.before) + ')</span>.</p>';
+    h += '<p class="small" style="margin:0">' + (!goal.n ? 'Pas encore de partie analysée ces 7 derniers jours.' : 'Ces 7 derniers jours : <b>' + fmt1(goal.now) + '</b> par partie sur ' + goal.n + ' ' + pl(goal.n, 'partie') + '. ' + (goal.n < 3 ? 'Joue au moins 3 parties pour que ce soit mesurable.' : ok ? '✓ Objectif atteint, continue comme ça.' : 'Pas encore : la séance du jour est faite pour ça.')) + '</p>';
+  } else h += '<p class="small mute" style="margin:0">Pas d\'objectif chiffré pour cette priorité : il faut au moins 5 parties analysées de plus d\'une semaine. Fais les séances, et regarde ta courbe dans « Mes habitudes ».</p>';
+  h += '</div></div>';
+  // Séance
+  const done = lsGet(SEANCE_KEY);
+  const doneToday = done && done.date === todayStr();
+  h += '<div class="box"><h2>Ta séance : ' + S.list.length + ' ' + pl(S.list.length, 'position') + ' tirée' + (S.list.length > 1 ? 's' : '') + ' de tes parties</h2>';
+  if (S.list.length) {
+    h += '<ul class="seance">' + S.parts.map(p => '<li><b>' + p[0] + ' ×</b> ' + esc(p[1]) + '</li>').join('') + '</ul>';
+    if (doneToday) h += '<p class="small" style="margin:0;color:var(--best)">✓ Séance faite aujourd\'hui : ' + done.clean + ' sur ' + done.n + ' du premier coup. Tu peux en refaire une : les positions changent.</p>';
+    h += '<div class="row"><button class="btn pri" data-act="seance">' + (doneToday ? 'Refaire une séance' : 'Commencer la séance') + ' ▸</button><span class="small mute">Environ ' + Math.max(5, Math.round(S.list.length * 1.5)) + ' minutes.</span></div>';
+  } else h += '<p class="mute" style="margin:0">Pas encore d\'exercice : il faut des erreurs analysées dans tes parties.</p>';
+  if (S.mastery && S.mastery.n && mode === 'deep') h += '<p class="small mute" style="margin:0">' + esc(S.mastery.name) + ' : ' + S.mastery.ok + ' ' + pl(S.mastery.ok, 'position maîtrisée', 'positions maîtrisées') + ' sur ' + S.mastery.n + ' (réussie 3 fois, à quelques jours d\'écart).</p>';
+  h += '</div>';
+  h += '<div class="box"><h2>Défi du jour, dans tes parties</h2><p style="margin:0">' + esc(defiDuJour(S, mode)) + '</p></div>';
+  h += '<div class="row"><button class="btn sm" data-view="habits">Voir toutes mes habitudes</button><button class="btn sm" data-view="train">Choisir un autre thème</button></div>';
+  el.innerHTML = h;
+  if (iaReady() && !IA.res.has(tkey)) iaAsk(tkey);
+}
+function startSeance() {
+  const S = T.plan;
+  if (!S || !S.list.length) return;
+  T.nextSession = { id: Date.now(), title: S.h1 ? S.h1.title : '', saved: false };
+  T.done = false; T.cur = null;
+  setView('train');
+  startSeries(S.list);
+}
+function seanceDone() {
+  const sess = T.session, res = T.results;
+  if (!sess.saved) {
+    sess.saved = true;
+    const c = { clean: 0, helped: 0, fail: 0 }; for (const r of res) c[r.res]++;
+    lsSet(SEANCE_KEY, { date: todayStr(), n: res.length, ...c });
+  }
+  if (!iaReady()) return '';
+  const key = 'd|' + sess.id;
+  IA.prompts.set(key, iaDebriefPrompt(res, sess));
+  if (!IA.res.has(key)) setTimeout(() => iaAsk(key), 0);
+  return '<div class="box" style="margin-bottom:16px"><h2>Débrief du coach (IA)</h2>' + iaBox(key, 'Débrief de la séance', 'Autre débrief') + '</div>';
+}
 
 // ---------------- Rendu : import et sauvegarde
 function renderSettings() {
@@ -3157,19 +3573,22 @@ function setView(v) {
   if (v !== 'train') tLive = null;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.view === v);
   $('v-games').classList.toggle('hide', v !== 'games');
+  $('v-today').classList.toggle('hide', v !== 'today');
   $('v-habits').classList.toggle('hide', v !== 'habits');
   $('v-train').classList.toggle('hide', v !== 'train');
   $('v-import').classList.toggle('hide', v !== 'import');
   $('cadbar').classList.toggle('hide', v === 'import');
+  if (v === 'today') renderToday();
   if (v === 'habits') renderHabits();
   if (v === 'train') renderTrain();
   if (v === 'games') { renderList(); renderViewer(); }
-  if (v === 'import') { renderSettings(); renderLayers(); renderLastGame(); }
+  if (v === 'import') { renderSettings(); renderLayers(); renderLastGame(); renderIa(); }
 }
 function renderAll() {
   renderStatus(); renderBanners(); renderCadBar();
   if (state.view === 'games') { if (state.cur && !state.games.has(state.cur)) state.cur = null; renderList(); renderViewer(); }
   else if (state.view === 'habits') renderHabits();
+  else if (state.view === 'today') renderToday();
   else if (state.view === 'train') { if (!T.cur) renderTrain(); }
   else { renderLayers(); renderLastGame(); }
 }
@@ -3194,6 +3613,7 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,[data-goto]');
   if (!t) return;
   if (t.dataset.view) { setView(t.dataset.view); return; }
+  if (t.dataset.smode) { lsSet(MODE_KEY, t.dataset.smode); renderToday(); return; }
   if (t.dataset.period) { state.period = t.dataset.period; renderHabits(); return; }
   if (t.dataset.bots) { state.inclBots = !state.inclBots; if (state.view === 'train') renderTrain(); else renderHabits(); return; }
   if (t.dataset.cat) { state.filter = { cat: t.dataset.cat, key: t.dataset.key || null }; renderCadBar(); if (state.view === 'habits') renderHabits(); else if (state.view === 'train') { if (!T.cur) renderTrain(); } else renderList(); return; }
@@ -3223,7 +3643,10 @@ document.addEventListener('click', async ev => {
   const a = t.dataset.act;
   if (!a) return;
   const g = state.games.get(state.cur);
-  if (a === 'goImport') setView('import');
+  if (a === 'ia') iaAsk(t.dataset.ia);
+  else if (a === 'seance') startSeance();
+  else if (a === 'iaTest') iaTest();
+  else if (a === 'goImport') setView('import');
   else if (a === 'closeImp') { state.impNote = null; renderBanners(); }
   else if (a === 'first') { exitVar(); state.ply = 0; renderPly(); }
   else if (a === 'prev') navStep(-1);
@@ -3296,6 +3719,7 @@ const firstId = filteredGames(true)[0];
 if (firstId) state.cur = firstId.id;
 renderAll();
 if (state.cur) selectGame(state.cur);
+if ([...state.games.values()].some(g => g.an && g.me)) setView('today');
 connectDb();
 connectDesktop();
 connectFsa();

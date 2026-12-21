@@ -9,7 +9,16 @@ Analyse tes parties chess.com avec Stockfish, directement dans le navigateur.
 - Analyse interactive : déplace les pièces, Stockfish en direct (3 meilleures suites), « Réessayer ce coup ».
 - Page « Entraînement » : exercices tirés de tes propres erreurs (indices, vérification par Stockfish, explication), répétition espacée des positions ratées, positions d'ouverture où tu te trompes souvent.
 - Causes précises des erreurs (pièce posée sur une case attaquée, menace ignorée, défenseur retiré, prise d'une pièce défendue, fourchette, clouage, enfilade…), avec conseils adaptés à la cadence et temps passé sur le coup.
-- Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish, pas d'une IA générative.
+- Page « Aujourd'hui » (ouverte au démarrage) : séance du jour de 10 positions choisies d'après tes statistiques, en mode « Approfondir » (ta priorité n°1) ou « Varier » (un thème différent chaque jour), objectif chiffré de la semaine et défi à faire dans tes parties.
+- Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish.
+
+## IA locale (optionnelle)
+
+Une IA qui tourne sur ton PC avec [Ollama](https://ollama.com) rédige des explications de coups, des bilans de partie, le mot du coach et le débrief des séances. Elle ne juge jamais la position : elle reçoit une fiche de faits calculés par Stockfish, et tout texte qui cite un coup absent de cette fiche est écarté. Tes parties ne quittent pas ton ordinateur.
+
+1. Installe Ollama, puis télécharge un modèle selon la mémoire de ta carte graphique : `ollama pull qwen3.5:9b` (8 à 12 Go), `ollama pull gpt-oss:20b` (16 Go ou plus), `ollama pull qwen3.5:4b` (moins, ou sans carte graphique).
+2. Autorise le site : `setx OLLAMA_ORIGINS "https://aug769.github.io"` (Windows), puis quitte et relance Ollama.
+3. Dans « Importer & sauvegarde » : coche « Activer l'IA locale », puis « Tester la connexion ».
 
 ## Où sont tes données
 
