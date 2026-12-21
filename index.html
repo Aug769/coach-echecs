@@ -2897,6 +2897,23 @@ function iaExoKey(C) {
   if (!IA.res.has(C.iaKey) && !IA.busy.has(C.iaKey)) { const key = C.iaKey; setTimeout(() => iaAsk(key), 0); }
   return C.iaKey;
 }
+// Indices concrets, tirés de la position et de la suite de Stockfish (jamais « regarde mieux ») :
+// 1) le danger réel (ce qui s'est passé dans ta partie) ou la cible du bon coup ; 2) ce que fait le bon coup et la pièce à jouer.
+const SAFE_KINDS = ['hangMoved', 'badCapture', 'hangIgnored', 'hangDefender', 'hangOther', 'forkAllowed', 'tacticAllowed', 'mateAllowed'];
+function hintTexts(C) {
+  const g = C.g, x = C.x, m = C.outs[C.step];
+  const fallback = THEME_HINT[x.theme] ? THEME_HINT[x.theme](mateFor(g.an.e[C.k], C.me), x.kind) : '';
+  let feat = '', tac = false;
+  try { if (m) { const f0 = moveFeatures(C.fen, m), f = f0.filter(y => y[0] !== 'develop'); tac = f.length > 0; const t = featText(f.length ? f : f0); if (t) feat = 'Le bon coup ' + t + '.'; } } catch (e) { feat = ''; }
+  const where = m ? 'La pièce à jouer : ' + pcTon(m.piece) + ' en ' + m.from + ' (signalée sur l\'échiquier).' : '';
+  if (C.step === 0 && (SAFE_KINDS.includes(x.kind) || (x.theme === 'pos' && !tac))) {
+    let what = '';
+    try { what = playedText(g, C.ins, C.k, errDetail(g, C.ins, C.k)); } catch (e) { what = ''; }
+    if (what) return ['Dans ta partie : ' + what + (x.theme === 'pos' ? ' Cherche un coup qui garde ta position solide.' : ' Trouve un coup qui empêche ça.'), [feat, where].filter(Boolean).join(' ')];
+  }
+  if (feat) return [feat, where];
+  return [fallback || 'Regarde d\'abord les échecs, les prises et les menaces.', where];
+}
 function puzzleCard(C) {
   const g = C.g, x = C.x, opp = g.me === 'w' ? g.h.Black : g.h.White, tc = cadOf(g);
   const startTurn = C.ins.pos[0].turn;
@@ -2914,7 +2931,7 @@ function puzzleCard(C) {
     if (C.status === 'check') h += '<p class="mute">Stockfish vérifie ' + esc(C.last.san) + '…</p>';
     if (C.status === 'show') h += '<p class="hint">Regarde la solution : la flèche verte montre chaque coup avant qu\'il soit joué.</p>';
     if (C.status === 'wrong') h += '<p class="why mistake"><b>Pas ça.</b> ' + (C.wrong.e ? 'Après ' + esc(C.wrong.san) + ', l\'évaluation passe à ' + esc(evalText(C.wrong.e)) + ' (contre ' + esc(evalText(g.an.e[C.k])) + ' avec le meilleur coup).' : 'Ce coup n\'est pas le bon.') + '</p>';
-    if (C.hint >= 1) h += '<p class="hint">💡 ' + esc(THEME_HINT[x.theme] ? THEME_HINT[x.theme](mateFor(g.an.e[C.k], C.me), x.kind) : '') + (C.hint >= 2 ? ' La pièce à jouer est signalée sur l\'échiquier.' : '') + '</p>';
+    if (C.hint >= 1) { const H = hintTexts(C); h += '<p class="hint">💡 ' + esc(H[0]) + '</p>'; if (C.hint >= 2 && H[1]) h += '<p class="hint">💡 ' + esc(H[1]) + '</p>'; }
     h += '<div class="row">';
     if (C.status === 'wrong') h += '<button class="btn sm pri" data-tr="retry">Réessayer</button>';
     if (C.status === 'play' && C.hint < 2) h += '<button class="btn sm" data-tr="hint">' + (C.hint ? 'Autre indice' : 'Indice') + '</button>';
