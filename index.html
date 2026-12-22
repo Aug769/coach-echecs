@@ -3629,8 +3629,10 @@ function renderToday() {
   h += '<div class="box"><h2>Objectif de la semaine</h2>';
   if (goal) {
     const ok = goal.n >= 3 && goal.now <= goal.target;
-    h += '<p style="margin:0">Pas plus de <b>' + fmt1(goal.target) + '</b> par partie <span class="mute">(avant : ' + fmt1(goal.before) + ')</span>.</p>';
-    h += '<p class="small" style="margin:0">' + (!goal.n ? 'Pas encore de partie analysée ces 7 derniers jours.' : 'Ces 7 derniers jours : <b>' + fmt1(goal.now) + '</b> par partie sur ' + goal.n + ' ' + pl(goal.n, 'partie') + '. ' + (goal.n < 3 ? 'Joue au moins 3 parties pour que ce soit mesurable.' : ok ? '✓ Objectif atteint, continue comme ça.' : 'Pas encore : la séance du jour est faite pour ça.')) + '</p>';
+    const gh = S.h1 || h1;
+    h += '<h3 style="font-size:18px">Moins d\'erreurs sur ta priorité n°1</h3><p class="small mute" style="margin:0">' + esc(gh.title) + '</p>';
+    h += '<p style="margin:0">Pas plus de <b>' + fmt1(goal.target) + ' erreur</b> de ce type par partie, en moyenne <span class="mute">(avant : ' + fmt1(goal.before) + ' par partie)</span>.</p>';
+    h += '<p class="small" style="margin:0">' + (!goal.n ? 'Pas encore de partie analysée ces 7 derniers jours.' : 'Ces 7 derniers jours : <b>' + fmt1(goal.now) + '</b> erreur par partie en moyenne, sur ' + goal.n + ' ' + pl(goal.n, 'partie') + '. ' + (goal.n < 3 ? 'Joue au moins 3 parties pour que ce soit mesurable.' : ok ? '✓ Objectif atteint, continue comme ça.' : 'Pas encore : la séance du jour est faite pour ça.')) + '</p>';
   } else h += '<p class="small mute" style="margin:0">Pas d\'objectif chiffré pour cette priorité : il faut au moins 5 parties analysées de plus d\'une semaine. Fais les séances, et regarde ta courbe dans « Mes habitudes ».</p>';
   const tg = timeGoal(games);
   h += '<h3 style="font-size:18px;margin-top:6px">Objectif de temps en 10 min</h3><p style="margin:0">Finis tes parties avec <b>moins de 3 min</b> à la pendule, en vérifiant à chaque coup ce que menace l\'adversaire.</p>';
