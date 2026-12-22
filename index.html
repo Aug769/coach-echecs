@@ -3761,6 +3761,8 @@ const REP_KEY = 'coach-echecs-rep';
 const O = { c: 'w', cur: null, queue: [], done: null, sel: null };
 REP.forEach(L => { L.id = cyrb53(L.c + L.m); L.mv = L.m.split(' '); });
 const repSt = () => lsGet(REP_KEY, {}) || {};
+// Correctif : avant, une ligne rejouée plusieurs fois de suite montait à « maîtrisée » sans espacement. On ramène ces lignes au niveau 1.
+(() => { if (lsGet(REP_KEY + '-v2')) return; const S = repSt(); for (const id in S) if (S[id][0] > 1) { S[id][0] = 1; S[id][1] = Math.min(S[id][1], Date.now() + 86400000); } lsSet(REP_KEY, S); lsSet(REP_KEY + '-v2', 1); })();
 function repTree(c) { // position (ton trait) -> coup du répertoire ; positions de l'adversaire -> coups prévus
   if (repTree[c]) return repTree[c];
   const mine = new Map(), opp = new Map();
@@ -3837,7 +3839,8 @@ function repStart(list) {
   if (!list.length) return;
   O.queue = list.slice(1); O.done = O.done && O.done.running ? O.done : { running: true, res: [] };
   const L = list[0], ch = new Chess();
-  O.cur = { L, k: 0, fen: ch.fen(), last: null, errs: 0, wrong: null, status: 'play', anim: null, learn: !repSt()[L.id] };
+  const st0 = repSt()[L.id];
+  O.cur = { L, k: 0, fen: ch.fen(), last: null, errs: 0, wrong: null, status: 'play', anim: null, learn: !st0, practice: !!st0 && st0[1] > Date.now() };
   O.sel = null;
   renderOpen();
   repAuto();
@@ -3871,8 +3874,12 @@ function repMove(m, dragged) {
 function repFinish() {
   const C = O.cur; C.status = 'done';
   const S = repSt(), st = S[C.L.id] || [0, 0, 0, 0];
-  const box = C.errs || C.learn ? 0 : Math.min(SR_DAYS.length - 1, st[0] + 1);
-  S[C.L.id] = [box, Date.now() + (C.learn ? 0.75 : C.errs ? 0.5 : SR_DAYS[box] || 1) * 86400000, st[2] + 1, st[3] + (C.errs || C.learn ? 0 : 1)];
+  // Une ligne ne progresse que si elle était à revoir (répétition espacée). Rejouée en avance, elle ne monte pas ; une erreur la fait toujours redescendre.
+  if (C.practice && !C.errs) S[C.L.id] = [st[0], st[1], st[2] + 1, st[3] + 1];
+  else {
+    const box = C.errs || C.learn ? 0 : Math.min(SR_DAYS.length - 1, st[0] + 1);
+    S[C.L.id] = [box, Date.now() + (C.learn ? 0.75 : C.errs ? 0.5 : SR_DAYS[box] || 1) * 86400000, st[2] + 1, st[3] + (C.errs || C.learn ? 0 : 1)];
+  }
   lsSet(REP_KEY, S);
   if (O.done) O.done.res.push({ L: C.L, errs: C.errs, learn: C.learn });
   sfx(C.errs && !C.learn ? 'move' : 'correct');
@@ -3899,7 +3906,7 @@ function repCard() {
     else h += '<p>' + (new Chess(C.fen).turn() === L.c ? 'À toi : joue le coup de ton répertoire.' : 'L\'adversaire réfléchit…') + '</p>';
     if (!C.wrong && !C.learn) h += '<div class="row"><button class="btn sm" data-op="show">Je ne sais plus</button></div>';
   } else {
-    h += '<p class="verdict ' + (C.errs && !C.learn ? 'inaccuracy' : 'best') + '">' + (C.learn ? 'Ligne découverte. Elle revient demain : à jouer de mémoire cette fois.' : C.errs ? 'Ligne terminée avec ' + C.errs + ' oubli' + (C.errs > 1 ? 's' : '') + ' : elle revient bientôt.' : 'Ligne jouée sans faute. Elle reviendra plus tard pour vérifier.') + '</p>';
+    h += '<p class="verdict ' + (C.errs && !C.learn ? 'inaccuracy' : 'best') + '">' + (C.learn ? 'Ligne découverte. Elle revient demain : à jouer de mémoire cette fois.' : C.practice && !C.errs ? 'Sans faute. C\'était un entraînement en avance : ta progression ne bouge pas, la ligne compte seulement quand elle revient à sa date.' : C.errs && C.practice ? 'Ligne terminée avec ' + C.errs + ' oubli' + (C.errs > 1 ? 's' : '') + ' : elle redescend et revient bientôt.' : C.errs ? 'Ligne terminée avec ' + C.errs + ' oubli' + (C.errs > 1 ? 's' : '') + ' : elle revient bientôt.' : 'Ligne jouée sans faute. Elle reviendra plus tard pour vérifier.') + '</p>';
     h += '<div class="box"><h3>L\'idée à retenir</h3><p style="margin:0">' + esc(L.i) + '</p></div>';
     h += '<div class="row"><button class="btn sm pri" data-op="next">' + (n ? 'Ligne suivante ▸ (' + n + ')' : 'Terminer') + '</button><button class="btn sm" data-op="again">Rejouer cette ligne</button></div>';
   }
@@ -3939,7 +3946,7 @@ function renderOpen() {
   }
   if (A.seq.length) h += '<div class="box"><h2>Ce que tu joues vraiment</h2><p class="small mute">Tes débuts les plus fréquents avec les ' + (c === 'w' ? 'blancs' : 'noirs') + ' (4 premiers demi-coups), sur ' + A.n + ' parties.</p><table class="stack"><thead><tr><th>Début</th><th class="num">Parties</th><th class="num">Score</th></tr></thead><tbody>' + A.seq.map(s => '<tr><td data-l="Début" class="mono">' + esc(lineTxt(s.s.split(' '), 0, 'w')) + '</td><td data-l="Parties" class="num">' + s.n + '</td><td data-l="Score" class="num">' + (s.nr ? pct(s.pts, s.nr) + ' %' : '–') + '</td></tr>').join('') + '</tbody></table></div>';
   const groups = [...new Set(all.map(x => x.g))];
-  h += '<div class="box"><h2>Ton répertoire</h2><p class="small mute">Clique sur un coup pour voir la position à ce moment-là.</p>' + groups.map(gr => '<h3>' + esc(gr) + '</h3><div class="replines">' + all.filter(x => x.g === gr).map(L => { const st = S[L.id]; const lvl = st ? (st[0] >= 3 ? '<span class="okc">maîtrisée</span>' : st[1] <= Date.now() ? '<span class="warnc">à revoir</span>' : 'en cours (' + st[0] + '/3)') : '<span class="mute">nouvelle</span>'; return '<div class="repline"><div class="board mini" id="mb-' + L.id + '">' + repMini(L, L.mv.length) + '</div><div class="reptext"><div><b>' + esc(L.n) + '</b> <span class="small">· ' + lvl + '</span></div><div class="mono repmv">' + repMovesBtns(L, L.mv.length) + '</div><p>' + esc(L.i) + '</p><div><button class="btn sm" data-oline="' + L.id + '">S\'entraîner</button></div></div></div>'; }).join('') + '</div>').join('') + '</div>';
+  h += '<div class="box"><h2>Ton répertoire</h2><p class="small mute">Clique sur un coup pour voir la position à ce moment-là.</p>' + groups.map(gr => '<h3>' + esc(gr) + '</h3><div class="replines">' + all.filter(x => x.g === gr).map(L => { const st = S[L.id]; const lvl = st ? (st[0] >= 3 ? '<span class="okc">maîtrisée</span>' : st[1] <= Date.now() ? '<span class="warnc">à revoir</span>' : 'en cours (' + st[0] + '/3) · revient ' + (st[1] - Date.now() < 86400000 ? 'demain' : 'dans ' + Math.ceil((st[1] - Date.now()) / 86400000) + ' jours')) : '<span class="mute">nouvelle</span>'; return '<div class="repline"><div class="board mini" id="mb-' + L.id + '">' + repMini(L, L.mv.length) + '</div><div class="reptext"><div><b>' + esc(L.n) + '</b> <span class="small">· ' + lvl + '</span></div><div class="mono repmv">' + repMovesBtns(L, L.mv.length) + '</div><p>' + esc(L.i) + '</p><div><button class="btn sm" data-oline="' + L.id + '">S\'entraîner</button></div></div></div>'; }).join('') + '</div>').join('') + '</div>';
   el.innerHTML = h;
 }
 document.addEventListener('click', ev => {
