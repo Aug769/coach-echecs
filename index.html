@@ -239,9 +239,13 @@ td.num,th.num{text-align:right}
 .ostage{grid-template-columns:auto minmax(320px,1fr)}
 @container (max-width:960px){.ostage{grid-template-columns:minmax(0,1fr)}}
 .ostage .tbcol{grid-template-columns:0 auto}
-.replines{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
-.repline{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;align-content:start}
-.repline .btn{justify-self:start}
+.replines{display:grid;gap:10px}
+.repline{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}
+.repline .board.mini{width:220px;box-shadow:0 3px 10px rgba(0,0,0,.3);cursor:default}
+.reptext{display:grid;gap:8px;align-content:start}.reptext p{margin:0}.reptext .btn{justify-self:start}
+.repmv{line-height:1.9}.mvb{border:0;background:transparent;color:inherit;font:inherit;padding:1px 3px;border-radius:4px;cursor:pointer}.mvb:hover{background:var(--panel)}.mvb.on{background:var(--tabsel);color:light-dark(var(--wood),#fff)}
+.kbtn{text-align:left;font:inherit;color:inherit;background:transparent;cursor:pointer}.kbtn:not(:disabled):hover{border-color:var(--acc)}.kbtn:disabled{cursor:default}
+@media(max-width:600px){.repline{grid-template-columns:minmax(0,1fr)}.repline .board.mini{width:min(260px,100%)}}
 </style>
 <section id="v-open" class="hide" aria-label="Ouvertures"></section>
 
@@ -3809,6 +3813,24 @@ function repDue(c) {
   return { due, fresh, all: L };
 }
 const repBatch = c => { const { due, fresh } = repDue(c); return [...due.slice(0, 5), ...fresh.slice(0, 3)].slice(0, 5); };
+// Révision du jour : les deux camps. Lignes à revoir d'abord (les plus en retard), puis des nouvelles en alternant blancs et noirs.
+function repBatchAll() {
+  const S = repSt(), W = repDue('w'), B = repDue('b');
+  const due = [...W.due, ...B.due].sort((a, b) => S[a.id][1] - S[b.id][1]).slice(0, 5);
+  const fresh = [], fw = W.fresh.slice(), fb = B.fresh.slice();
+  let turn = W.fresh.length >= B.fresh.length ? 'w' : 'b';
+  while (fresh.length < 3 && (fw.length || fb.length)) { const x = (turn === 'w' ? fw : fb).shift() || (turn === 'w' ? fb : fw).shift(); fresh.push(x); turn = turn === 'w' ? 'b' : 'w'; }
+  const out = [...due, ...fresh].slice(0, 5);
+  // alterne les camps pour ne pas enchaîner toutes les lignes d'une couleur
+  const ow = out.filter(x => x.c === 'w'), ob = out.filter(x => x.c === 'b'), mix = [];
+  while (ow.length || ob.length) { if (ow.length) mix.push(ow.shift()); if (ob.length) mix.push(ob.shift()); }
+  return mix;
+}
+function repFen(L, k) { const ch = new Chess(); let last = null; for (const s of L.mv.slice(0, k)) last = ch.move(s); return { fen: ch.fen(), last }; }
+function repMini(L, k) { const p = repFen(L, k); return boardHtml({ fen: p.fen, last: p.last, flip: L.c === 'b' }); }
+function repMovesBtns(L, k) {
+  return L.mv.map((s, i) => { const lbl = plyLabel(i, 'w'); return (lbl.endsWith('.') ? '<span class="mute">' + lbl + '</span>' : '') + '<button class="mvb' + (i + 1 === k ? ' on' : '') + '" data-ostep="' + L.id + '|' + (i + 1) + '">' + esc(s) + '</button>'; }).join(' ');
+}
 function repStart(list) {
   if (!list.length) return;
   O.queue = list.slice(1); O.done = O.done && O.done.running ? O.done : { running: true, res: [] };
@@ -3906,24 +3928,26 @@ function renderOpen() {
   h += '<div class="hhead"><h1>Ouvertures</h1><p>Un répertoire court et cohérent, construit à partir de tes parties : avec les blancs tu gardes 1.e4, avec les noirs tu joues toujours 1…c6 puis 2…d5, contre tout. Tu rejoues chaque ligne de mémoire ; une ligne ratée revient le lendemain, une ligne réussie de plus en plus tard. Chaque coup de ton camp a été vérifié par Stockfish.</p></div>';
   h += '<div class="row" role="group" aria-label="Camp"><button class="cad" data-ocol="w" aria-pressed="' + (c === 'w') + '">Avec les blancs<span>' + REP.filter(x => x.c === 'w').length + '</span></button><button class="cad" data-ocol="b" aria-pressed="' + (c === 'b') + '">Avec les noirs<span>' + REP.filter(x => x.c === 'b').length + '</span></button></div>';
   const learned = all.filter(x => S[x.id] && S[x.id][0] >= 3).length;
-  h += '<div class="kpis"><div class="kpi"><b>' + due.length + '</b><span>Lignes à revoir aujourd\'hui</span></div><div class="kpi"><b>' + fresh.length + '</b><span>Jamais travaillées</span></div><div class="kpi"><b>' + learned + ' / ' + all.length + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div>' + (A.recentN ? '<div class="kpi"><b>' + pct(A.recentN - A.nDev, A.recentN) + ' %</b><span>Tes ' + A.recentN + ' dernières parties : part où tu n\'as pas quitté ton répertoire</span></div>' : '') + '</div>';
-  const batch = repBatch(c);
-  h += '<div class="box"><h2>Révision du jour</h2><p class="small mute">' + (due.length ? 'Les lignes à revoir passent en premier, puis de nouvelles lignes.' : 'Rien à revoir : tu découvres de nouvelles lignes.') + ' Au plus 5 lignes, dont 3 nouvelles, environ 5 minutes.</p><div class="row"><button class="btn pri" data-op="start"' + (batch.length ? '' : ' disabled') + '>Réviser ' + batch.length + ' ligne' + (batch.length > 1 ? 's' : '') + '</button></div></div>';
+  h += '<div class="kpis"><button class="kpi kbtn" data-op="due"' + (due.length ? '' : ' disabled') + '><b>' + due.length + '</b><span>Lignes à revoir aujourd\'hui' + (due.length ? ' · clique pour réviser' : '') + '</span></button><button class="kpi kbtn" data-op="learn"' + (fresh.length ? '' : ' disabled') + '><b>' + fresh.length + '</b><span>Jamais travaillées' + (fresh.length ? ' · clique pour en apprendre ' + Math.min(3, fresh.length) : '') + '</span></button><div class="kpi"><b>' + learned + ' / ' + all.length + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div>' + (A.recentN ? '<div class="kpi"><b>' + pct(A.recentN - A.nDev, A.recentN) + ' %</b><span>Tes ' + A.recentN + ' dernières parties : part où tu n\'as pas quitté ton répertoire</span></div>' : '') + '</div>';
+  const batch = repBatchAll(), bw = batch.filter(x => x.c === 'w').length, bb = batch.length - bw, nNew = batch.filter(x => !S[x.id]).length;
+  h += '<div class="box"><h2>Révision du jour</h2><p class="small mute">Blancs et noirs mélangés : ' + bw + ' ligne' + (bw > 1 ? 's' : '') + ' avec les blancs, ' + bb + ' avec les noirs' + (nNew ? ', dont ' + nNew + ' nouvelle' + (nNew > 1 ? 's' : '') : '') + '. Les lignes à revoir passent en premier. Environ 5 minutes.</p><div class="row"><button class="btn pri" data-op="start"' + (batch.length ? '' : ' disabled') + '>Réviser ' + batch.length + ' ligne' + (batch.length > 1 ? 's' : '') + '</button></div></div>';
   if (A.devs.length) {
     h += '<div class="box"><h2>Où tu sors du répertoire dans tes parties</h2><p class="small mute">Dans tes parties avec les ' + (c === 'w' ? 'blancs' : 'noirs') + ', la position était dans ton répertoire mais tu as joué autre chose.</p><table class="stack"><thead><tr><th>Après</th><th>Tu as joué</th><th>Répertoire</th><th class="num">Parties</th><th></th></tr></thead><tbody>'
       + A.devs.map(d => '<tr><td data-l="Après" class="mono">' + esc(lineTxt(d.f.line, 0, 'w') || 'début') + '</td><td data-l="Tu as joué"><b>' + esc(d.f.played) + '</b></td><td data-l="Répertoire"><b style="color:var(--best)">' + esc(d.f.exp) + '</b> <span class="small mute">' + esc(d.f.L.n) + '</span></td><td data-l="Parties" class="num">' + d.n + '</td><td><button class="btn sm" data-oline="' + d.f.L.id + '">S\'entraîner</button></td></tr>').join('') + '</tbody></table></div>';
   }
   if (A.seq.length) h += '<div class="box"><h2>Ce que tu joues vraiment</h2><p class="small mute">Tes débuts les plus fréquents avec les ' + (c === 'w' ? 'blancs' : 'noirs') + ' (4 premiers demi-coups), sur ' + A.n + ' parties.</p><table class="stack"><thead><tr><th>Début</th><th class="num">Parties</th><th class="num">Score</th></tr></thead><tbody>' + A.seq.map(s => '<tr><td data-l="Début" class="mono">' + esc(lineTxt(s.s.split(' '), 0, 'w')) + '</td><td data-l="Parties" class="num">' + s.n + '</td><td data-l="Score" class="num">' + (s.nr ? pct(s.pts, s.nr) + ' %' : '–') + '</td></tr>').join('') + '</tbody></table></div>';
   const groups = [...new Set(all.map(x => x.g))];
-  h += '<div class="box"><h2>Ton répertoire</h2>' + groups.map(gr => '<h3>' + esc(gr) + '</h3><div class="replines">' + all.filter(x => x.g === gr).map(L => { const st = S[L.id]; const lvl = st ? (st[0] >= 3 ? '<span class="okc">maîtrisée</span>' : st[1] <= Date.now() ? '<span class="warnc">à revoir</span>' : 'en cours (' + st[0] + '/3)') : '<span class="mute">nouvelle</span>'; return '<div class="repline"><div><b>' + esc(L.n) + '</b> <span class="small">· ' + lvl + '</span></div><div class="mono">' + esc(repMoves(L)) + '</div><div class="small">' + esc(L.i) + '</div><div><button class="btn sm" data-oline="' + L.id + '">S\'entraîner</button></div></div>'; }).join('') + '</div>').join('') + '</div>';
+  h += '<div class="box"><h2>Ton répertoire</h2><p class="small mute">Clique sur un coup pour voir la position à ce moment-là.</p>' + groups.map(gr => '<h3>' + esc(gr) + '</h3><div class="replines">' + all.filter(x => x.g === gr).map(L => { const st = S[L.id]; const lvl = st ? (st[0] >= 3 ? '<span class="okc">maîtrisée</span>' : st[1] <= Date.now() ? '<span class="warnc">à revoir</span>' : 'en cours (' + st[0] + '/3)') : '<span class="mute">nouvelle</span>'; return '<div class="repline"><div class="board mini" id="mb-' + L.id + '">' + repMini(L, L.mv.length) + '</div><div class="reptext"><div><b>' + esc(L.n) + '</b> <span class="small">· ' + lvl + '</span></div><div class="mono repmv">' + repMovesBtns(L, L.mv.length) + '</div><p>' + esc(L.i) + '</p><div><button class="btn sm" data-oline="' + L.id + '">S\'entraîner</button></div></div></div>'; }).join('') + '</div>').join('') + '</div>';
   el.innerHTML = h;
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return;
+  if (t.dataset.ostep) { const [id, kk] = t.dataset.ostep.split('|'), L = REP.find(x => String(x.id) === id), box = $('mb-' + id); if (L && box) { box.innerHTML = repMini(L, +kk); const row = box.closest('.repline'); row.querySelectorAll('.mvb').forEach(b => b.classList.toggle('on', b === t)); } return; }
   if (t.dataset.ocol) { O.c = t.dataset.ocol; O.done = null; renderOpen(); return; }
   if (t.dataset.oline) { const L = REP.find(x => String(x.id) === t.dataset.oline); if (L) { if (state.view !== 'open') setView('open'); O.done = null; repStart([L]); } return; }
   const a = t.dataset.op; if (!a) return;
-  if (a === 'start' || a === 'todayOpen') { O.done = null; if (state.view !== 'open') setView('open'); repStart(repBatch(O.c)); }
+  if (a === 'start' || a === 'todayOpen') { O.done = null; if (state.view !== 'open') setView('open'); repStart(repBatchAll()); }
+  else if (a === 'due' || a === 'learn') { const D = repDue(O.c); const L = a === 'due' ? D.due.slice(0, 5) : D.fresh.slice(0, 3); if (L.length) { O.done = null; repStart(L); } }
   else if (a === 'show') { const C = O.cur; if (C && C.status === 'play' && !C.wrong) { C.errs++; C.wrong = C.L.mv[C.k]; renderOpen(); } }
   else if (a === 'again') { const L = O.cur && O.cur.L; if (L) { const q = O.queue; repStart([L, ...q]); } }
   else if (a === 'next') { if (O.queue.length) repStart(O.queue); else { O.cur = null; sfx('done'); renderOpen(); } }
