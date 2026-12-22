@@ -39,7 +39,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 .top{background:var(--wood);color:var(--cream);display:flex;align-items:center;gap:8px 10px;padding:8px 16px;flex-wrap:wrap;position:sticky;top:0;z-index:20;box-shadow:0 1px 0 var(--topline)}
 .brand{display:flex;align-items:center;gap:8px;font:600 20px/1 var(--fh);letter-spacing:-.01em;white-space:nowrap}.brand .pcs{width:30px;height:30px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap}
-.tabs button{min-height:40px;padding:0 10px;border-radius:8px;border:0;background:transparent;color:var(--topmute);font-weight:600;font-size:15px}
+.tabs button{min-height:40px;padding:0 8px;border-radius:8px;border:0;background:transparent;color:var(--topmute);font-weight:600;font-size:15px}
 .tabs button[aria-selected=true]{background:var(--tabsel);color:light-dark(var(--wood),#fff)}
 .status{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--topmute)}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--topline);border-radius:99px;padding:3px 9px;white-space:nowrap;font-size:12.5px}
@@ -58,6 +58,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
     <button role="tab" id="t-games" aria-selected="true" data-view="games">Parties</button>
     <button role="tab" id="t-habits" aria-selected="false" data-view="habits">Mes habitudes</button>
     <button role="tab" id="t-train" aria-selected="false" data-view="train">Entraînement</button>
+    <button role="tab" id="t-open" aria-selected="false" data-view="open">Ouvertures</button>
     <button role="tab" id="t-import" aria-selected="false" data-view="import">Importer &amp; sauvegarde</button>
   </nav>
   <div class="status" id="status"><span class="chip off">Chargement…</span></div>
@@ -232,6 +233,17 @@ td.num,th.num{text-align:right}
 .okc{color:var(--best);font-weight:600}.warnc{color:var(--inacc);font-weight:600}
 </style>
 <section id="v-train" class="hide" aria-label="Entraînement"></section>
+<style>
+#v-open{padding:20px 20px 40px;display:grid;gap:22px;max-width:1240px;margin:0 auto;container-type:inline-size}
+#v-open.wide{max-width:1400px}
+.ostage{grid-template-columns:auto minmax(320px,1fr)}
+@container (max-width:960px){.ostage{grid-template-columns:minmax(0,1fr)}}
+.ostage .tbcol{grid-template-columns:0 auto}
+.replines{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.repline{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;align-content:start}
+.repline .btn{justify-self:start}
+</style>
+<section id="v-open" class="hide" aria-label="Ouvertures"></section>
 
 <style>
 #v-import{padding:20px 20px 40px;max-width:1100px;margin:0 auto;display:grid;gap:22px}
@@ -3631,6 +3643,7 @@ function renderToday() {
   } else h += '<p class="mute" style="margin:0">Pas encore d\'exercice : il faut des erreurs analysées dans tes parties.</p>';
   if (S.mastery && S.mastery.n && mode === 'deep') h += '<p class="small mute" style="margin:0">' + esc(S.mastery.name) + ' : ' + S.mastery.ok + ' ' + pl(S.mastery.ok, 'position maîtrisée', 'positions maîtrisées') + ' sur ' + S.mastery.n + ' (réussie 3 fois, à quelques jours d\'écart).</p>';
   h += '</div>';
+  { const dw = repDue('w'), db = repDue('b'), nd = dw.due.length + db.due.length; h += '<div class="box"><h2>Ouvertures</h2><p style="margin:0">' + (nd ? nd + ' ligne' + (nd > 1 ? 's' : '') + ' de ton répertoire à revoir (' + dw.due.length + ' avec les blancs, ' + db.due.length + ' avec les noirs).' : 'Rien à revoir aujourd\'hui. Tu peux apprendre une nouvelle ligne.') + ' Environ 5 minutes.</p><div class="row"><button class="btn" data-view="open">Ouvrir mes ouvertures</button></div></div>'; }
   h += '<div class="box"><h2>Défi du jour, dans tes parties</h2><p style="margin:0">' + esc(defiDuJour(S, mode)) + '</p></div>';
   h += '<div class="row"><button class="btn sm" data-view="habits">Voir toutes mes habitudes</button><button class="btn sm" data-view="train">Choisir un autre thème</button></div>';
   el.innerHTML = h;
@@ -3686,6 +3699,237 @@ function renderLayers() {
   $('dlJson').disabled = inClaude && !state.dl; $('dlPgn').disabled = inClaude && !state.dl;
 }
 
+// ---------------- Ouvertures : répertoire fixe (vérifié par Stockfish), entraînement par répétition espacée, et écarts dans tes parties
+const REP = [
+  // ---- Blancs : 1.e4
+  { c: 'w', g: 'Contre 1…e5', n: 'Écossaise, 4…Nf6', m: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4', i: 'Tu échanges en c6 puis tu chasses le cavalier avec e5 : tes pions prennent le centre, le sien recule.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Écossaise, 4…Bc5', m: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nxc6 Qf6 Qf3 dxc6 Nc3', i: 'Tu échanges en c6, puis Qf3 propose l\'échange des dames et protège f2. Ensuite Be3 ou Bd2 et roque.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Écossaise, 4…Nxd4', m: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 d6 Nc3 Nf6 Bg5 Be7 O-O-O', i: 'Ta dame est forte au centre. Ne pousse pas e5 trop tôt : développe Nc3, Bg5 et grand roque.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Écossaise, 3…d6', m: 'e4 e5 Nf3 Nc6 d4 d6 dxe5 dxe5 Qxd8+ Nxd8 Nxe5', i: 'Après l\'échange des dames, le pion e5 n\'est plus défendu : tu le prends.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Écossaise, 3…d5', m: 'e4 e5 Nf3 Nc6 d4 d5 Nxe5 Nxe5 dxe5 dxe4 Qxd8+ Kxd8 Nc3', i: 'Prends en e5 avec le cavalier, pas avec le pion. Son roi a perdu le roque, tu récupères e4.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Écossaise, 3…Nf6', m: 'e4 e5 Nf3 Nc6 d4 Nf6 dxe5 Nxe4 Qd5 Nc5 Bg5 Be7 Nc3', i: 'La dame en d5 attaque le cavalier et f7 en même temps. Garde ton pion e5, il gêne tout son jeu.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Philidor 2…d6', m: 'e4 e5 Nf3 d6 d4 exd4 Nxd4 Nf6 Nc3 Be7 Bf4 O-O Qd2', i: 'Il a un jeu passif : prends de l\'espace, développe tout, et pense au grand roque pour attaquer.' },
+  { c: 'w', g: 'Contre 1…e5', n: 'Petrov 2…Nf6', m: 'e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3', i: 'Recule le cavalier en f3 avant de reprendre : si tu joues Qxe2 ou Nxf7 trop vite, tu tombes dans un piège.' },
+  { c: 'w', g: 'Contre 1…e5', n: '2…Qf6', m: 'e4 e5 Nf3 Qf6 Nc3 c6 d4 d6 Bg5 Qg6', i: 'Sa dame sort trop tôt : développe tes pièces en gagnant du temps sur elle.' },
+  { c: 'w', g: 'Contre 1…e5', n: '2…Bc5', m: 'e4 e5 Nf3 Bc5 Nxe5 Qe7 d4 Bb6 Bc4', i: 'Le pion e5 est gratuit : prends-le. Ne joue pas Qe2, ça bloque ton fou. Ensuite Bc4 vise f7.' },
+  // Scandinave
+  { c: 'w', g: 'Contre 1…d5', n: 'Scandinave 3…Qa5', m: 'e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 Bf5 Bd2 c6 Bc4', i: 'Toujours exd5 tout de suite, puis Nc3 pour chasser la dame. Tu as plus de pièces sorties que lui.' },
+  { c: 'w', g: 'Contre 1…d5', n: 'Scandinave 3…Qd6', m: 'e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 a6 g3', i: 'Développement simple : d4, Nf3, g3 et Bg2, petit roque. Sa dame en d6 sera encore chassée par Nb5 ou Ne4.' },
+  { c: 'w', g: 'Contre 1…d5', n: 'Scandinave 3…Qd8', m: 'e4 d5 exd5 Qxd5 Nc3 Qd8 d4 Nf6 Nf3 Bg4 h3 Bxf3 Qxf3', i: 'Sa dame a perdu deux temps. Prends le centre avec d4 et garde la paire de fous.' },
+  { c: 'w', g: 'Contre 1…d5', n: 'Scandinave 2…Nf6', m: 'e4 d5 exd5 Nf6 d4 Nxd5 Nf3 Bg4 Be2 e6 O-O', i: 'Il reprend le pion plus tard avec le cavalier : joue d4 et développe, ton centre est meilleur.' },
+  // Sicilienne : Alapin
+  { c: 'w', g: 'Contre 1…c5', n: 'Alapin 2…d5', m: 'e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 e6 Be2', i: 'Avec 2.c3, tu prépares d4 et tu évites la théorie de la Sicilienne. Plus jamais 3.Qxd4 qui fait sortir ta dame trop tôt.' },
+  { c: 'w', g: 'Contre 1…c5', n: 'Alapin 2…Nf6', m: 'e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4', i: 'Pousse e5 pour chasser le cavalier, puis d4 : tu as deux pions au centre.' },
+  { c: 'w', g: 'Contre 1…c5', n: 'Alapin 2…Nc6', m: 'e4 c5 c3 Nc6 d4 cxd4 cxd4 d5 exd5 Qxd5 Nf3', i: 'Reprends en d4 avec le pion c (c\'est le but de c3). Ensuite Nf3, Nc3 en gagnant du temps sur sa dame.' },
+  { c: 'w', g: 'Contre 1…c5', n: 'Alapin 2…e6', m: 'e4 c5 c3 e6 d4 d5 e5 Nc6 Nf3', i: 'On retombe dans une Française avance : chaîne de pions d4-e5, développement Nf3, Bd3 ou Be2.' },
+  { c: 'w', g: 'Contre 1…c5', n: 'Alapin 2…d6', m: 'e4 c5 c3 d6 d4 Nf6 Bd3 cxd4 cxd4 Nc6 Nf3', i: 'Le fou en d3 protège e4. Tu as le centre idéal e4-d4.' },
+  // Française et Caro-Kann : avance
+  { c: 'w', g: 'Contre 1…e6', n: 'Française avance', m: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3', i: 'Ta chaîne d4-e5 prend de l\'espace. c3 tient d4, a3 prépare b4. Joue sur l\'aile roi.' },
+  { c: 'w', g: 'Contre 1…e6', n: 'Française avance 5…Bd7', m: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Bd7 Be2 Nge7 O-O', i: 'S\'il ne joue pas Qb6, développe simplement : Be2 et petit roque. Garde toujours d4 bien défendu.' },
+  { c: 'w', g: 'Contre 1…c6', n: 'Caro-Kann avance', m: 'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3', i: 'Même plan qu\'en Française : chaîne d4-e5, développement simple, petit roque.' },
+  // Autres
+  { c: 'w', g: 'Autres réponses', n: 'Alekhine 1…Nf6', m: 'e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O', i: 'Chasse le cavalier avec e5, puis développe calmement. Pas de d3 passif.' },
+  { c: 'w', g: 'Autres réponses', n: 'Pirc 1…d6', m: 'e4 d6 d4 Nf6 Nc3 g6 Be3 Bg7 Qd2', i: 'Fe3 et Qd2, puis grand roque : tu pourras attaquer avec Bh6 et h4.' },
+  { c: 'w', g: 'Autres réponses', n: 'Moderne 1…g6', m: 'e4 g6 d4 Bg7 Nc3 d6 Be3 Nf6 Qd2', i: 'Même schéma que contre la Pirc : centre, Be3, Qd2, grand roque.' },
+  { c: 'w', g: 'Autres réponses', n: 'Nimzowitsch 1…Nc6', m: 'e4 Nc6 Nf3 d6 d4 Nf6 Nc3 Bg4 Be2', i: 'Cf3 d\'abord : s\'il joue e5, c\'est ton Écossaise. Sinon, prends le centre avec d4.' },
+  // ---- Noirs : un seul premier coup, 1…c6, puis …d5
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: 'Avance 3.e5', m: 'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 O-O Nc6 c3 cxd4 cxd4 Nge7', i: 'Sors le fou en f5 AVANT de jouer e6. Ensuite c5 attaque la chaîne de pions.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: 'Classique 3.Nc3', m: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7', i: 'Le fou reste sur la diagonale. Contre h4-h5, h6 lui garde une case de repli en h7.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: 'Échange 3.exd5', m: 'e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7', i: 'Position symétrique et calme. Bg4 sort le fou avant e6 ; contre Qb3, Qd7 protège b7.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: 'Deux cavaliers 2.Nf3', m: 'e4 c6 Nf3 d5 Nc3 Bg4 h3 Bxf3 Qxf3 e6 d4 Nf6', i: 'Cloue le cavalier, échange-le, puis e6 et Nf6 : position solide.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: '2.Nf3 d5 3.exd5', m: 'e4 c6 Nf3 d5 exd5 cxd5 d4 Nc6 c3 Nf6 Bf4 Bg4', i: 'Après l\'échange en d5, sors tes cavaliers avant de pousser le pion d. Ne joue pas d4 tout de suite.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: '2.Bc4', m: 'e4 c6 Bc4 d5 exd5 cxd5 Bb5+ Nc6 Nf3 Nf6', i: 'Chasse le fou avec d5 : il doit échanger ou reculer. Tu as le centre.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: '2.d3', m: 'e4 c6 d3 d5 Nd2 e5 Ngf3 Bd6 g3 Nf6', i: 'Contre un jeu lent, prends tout le centre avec d5 et e5.' },
+  { c: 'b', g: 'Contre 1.e4 : Caro-Kann', n: '2.Qf3', m: 'e4 c6 Qf3 d5 exd5 cxd5 d4 Nf6 Bg5 e6', i: 'Sa dame sort trop tôt : d5, puis développe en la gênant.' },
+  { c: 'b', g: 'Contre 1.d4 : système …c6 …d5', n: 'Slave 2.c4', m: 'd4 c6 c4 d5 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4', i: 'Prends en c4, puis sors le fou en f5 avant e6. Bb4 cloue le cavalier.' },
+  { c: 'b', g: 'Contre 1.d4 : système …c6 …d5', n: 'Slave échange', m: 'd4 c6 c4 d5 cxd5 cxd5 Nc3 Nf6 Nf3 Nc6 Bf4 Bf5 e3 e6', i: 'Position symétrique : copie son développement, fou en f5 avant e6.' },
+  { c: 'b', g: 'Contre 1.d4 : système …c6 …d5', n: 'Londres 2.Bf4', m: 'd4 c6 Bf4 d5 e3 Bf5 Nf3 e6 Bd3 Bxd3 Qxd3 Nf6 Nbd2 Nbd7', i: 'Ton fou blanc sort comme le sien. Échange les fous de cases blanches : ta position devient très solide.' },
+  { c: 'b', g: 'Contre 1.d4 : système …c6 …d5', n: '2.Nf3', m: 'd4 c6 Nf3 d5 Bf4 Bf5 e3 e6 Bd3 Bxd3 Qxd3 Nf6', i: 'Même schéma que contre le Londres : …d5, …Bf5, …e6, …Nf6.' },
+  { c: 'b', g: 'Contre 1.d4 : système …c6 …d5', n: '2.e4 : Caro-Kann', m: 'd4 c6 e4 d5 Nc3 dxe4 Nxe4 Bf5', i: 'S\'il joue e4, c\'est ta Caro-Kann : même réponse.' },
+  { c: 'b', g: 'Autres premiers coups', n: '1.Nf3', m: 'Nf3 c6 d4 d5 Bf4 Bf5 e3 e6', i: 'Toujours …c6 puis …d5. Il retombe souvent sur ton système contre 1.d4.' },
+  { c: 'b', g: 'Autres premiers coups', n: '1.c4', m: 'c4 c6 e4 d5 exd5 cxd5 cxd5 Nf6 Nc3 Nxd5', i: 'Contre 1.c4, …c6 puis …d5 : tu attaques le pion c4 tout de suite.' },
+  { c: 'b', g: 'Autres premiers coups', n: '1.e3', m: 'e3 c6 d4 d5 Nf3 Bf5 Bd3 Bxd3 Qxd3 e6', i: 'Jeu lent : …d5, …Bf5 et échange des fous.' },
+  { c: 'b', g: 'Autres premiers coups', n: '1.g3', m: 'g3 c6 Bg2 d5 Nf3 Bg4 O-O Nd7 d3 e5', i: 'Ton fou en g4 et le pion e5 te donnent le centre.' },
+];
+const REP_KEY = 'coach-echecs-rep';
+const O = { c: 'w', cur: null, queue: [], done: null, sel: null };
+REP.forEach(L => { L.id = cyrb53(L.c + L.m); L.mv = L.m.split(' '); });
+const repSt = () => lsGet(REP_KEY, {}) || {};
+function repTree(c) { // position (ton trait) -> coup du répertoire ; positions de l'adversaire -> coups prévus
+  if (repTree[c]) return repTree[c];
+  const mine = new Map(), opp = new Map();
+  for (const L of REP) {
+    if (L.c !== c) continue;
+    const ch = new Chess();
+    for (const s of L.mv) {
+      const k = ch.fen().split(' ').slice(0, 4).join(' ');
+      const m = ch.move(s);
+      if (m.color === c) { if (!mine.has(k)) mine.set(k, { san: m.san, L }); }
+      else { const a = opp.get(k) || new Set(); a.add(m.san); opp.set(k, a); }
+    }
+  }
+  return (repTree[c] = { mine, opp });
+}
+// Pour chaque partie : jusqu'où tu as suivi le répertoire, et où tu en es sorti.
+function repFollow(g) {
+  const c = g.me, T0 = repTree(c), ch = new Chess();
+  let inRep = 0;
+  for (let k = 0; k < Math.min(g.moves.length, 30); k++) {
+    const key = ch.fen().split(' ').slice(0, 4).join(' ');
+    const turn = ch.turn();
+    if (turn === c) {
+      const exp = T0.mine.get(key);
+      if (!exp) return { res: inRep ? 'end' : 'none', k, n: inRep };
+      if (g.moves[k] !== exp.san) return { res: 'dev', k, n: inRep, played: g.moves[k], exp: exp.san, L: exp.L, line: g.moves.slice(0, k) };
+      inRep++;
+    } else if (!T0.opp.has(key) || !T0.opp.get(key).has(g.moves[k])) return { res: inRep ? 'oppOut' : 'none', k, n: inRep };
+    try { ch.move(g.moves[k]); } catch (e) { return { res: 'none', k, n: inRep }; }
+  }
+  return { res: 'end', k: 30, n: inRep };
+}
+function repAnalysis(games, c) {
+  const G = games.filter(g => g.me === c && !g.start && g.moves.length >= 6).sort((a, b) => gameTime(b) - gameTime(a));
+  const seq = new Map();
+  for (const g of G) { const s = g.moves.slice(0, 4).join(' '); const o = seq.get(s) || { s, n: 0, pts: 0, nr: 0 }; o.n++; const r = outcome(g); if (r) { o.nr++; o.pts += r === 'win' ? 1 : r === 'draw' ? 0.5 : 0; } seq.set(s, o); }
+  const recent = G.slice(0, 40), F = recent.map(g => ({ g, f: repFollow(g) }));
+  const devs = new Map();
+  for (const { g, f } of G.slice(0, 150).map(g => ({ g, f: repFollow(g) }))) {
+    if (f.res !== 'dev') continue;
+    const key = f.line.join(' ') + '|' + f.played;
+    const o = devs.get(key) || { n: 0, f, last: 0, ids: [] }; o.n++; o.last = Math.max(o.last, gameTime(g)); o.ids.push(g.id); devs.set(key, o);
+  }
+  const nDev = F.filter(x => x.f.res === 'dev').length, nIn = F.filter(x => x.f.n > 0).length;
+  return { n: G.length, seq: [...seq.values()].sort((a, b) => b.n - a.n).slice(0, 6), recentN: recent.length, nDev, nIn, devs: [...devs.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 8) };
+}
+function repDue(c) {
+  const S = repSt(), now = Date.now();
+  const L = REP.filter(x => x.c === c);
+  const due = L.filter(x => S[x.id] && S[x.id][1] <= now).sort((a, b) => S[a.id][1] - S[b.id][1]);
+  const fresh = L.filter(x => !S[x.id]);
+  return { due, fresh, all: L };
+}
+const repBatch = c => { const { due, fresh } = repDue(c); return [...due.slice(0, 5), ...fresh.slice(0, 3)].slice(0, 5); };
+function repStart(list) {
+  if (!list.length) return;
+  O.queue = list.slice(1); O.done = O.done && O.done.running ? O.done : { running: true, res: [] };
+  const L = list[0], ch = new Chess();
+  O.cur = { L, k: 0, fen: ch.fen(), last: null, errs: 0, wrong: null, status: 'play', anim: null, learn: !repSt()[L.id] };
+  O.sel = null;
+  renderOpen();
+  repAuto();
+}
+function repAuto() { // joue les coups de l'adversaire
+  const C = O.cur; if (!C || C.status !== 'play') return;
+  const ch = new Chess(C.fen);
+  if (ch.turn() === C.L.c) return;
+  if (C.k >= C.L.mv.length) { repFinish(); return; }
+  setTimeout(() => {
+    if (O.cur !== C) return;
+    const m = ch.move(C.L.mv[C.k]);
+    C.k++; C.fen = ch.fen(); C.last = m; C.anim = m; sfxMove(m);
+    if (C.k >= C.L.mv.length) repFinish(); else renderOpen();
+  }, C.k ? 450 : 250);
+}
+function repMove(m, dragged) {
+  const C = O.cur; if (!C || C.status !== 'play') return;
+  const exp = C.L.mv[C.k];
+  const ch = new Chess(C.fen);
+  O.sel = null;
+  if (m.san !== exp) {
+    if (C.wrong !== exp) C.errs++;
+    C.wrong = exp; sfx('wrong'); renderOpen(); return;
+  }
+  const mm = ch.move(m.san);
+  C.k++; C.fen = ch.fen(); C.last = mm; C.wrong = null; if (!dragged) C.anim = mm; sfxMove(mm);
+  if (C.k >= C.L.mv.length) { repFinish(); return; }
+  renderOpen(); repAuto();
+}
+function repFinish() {
+  const C = O.cur; C.status = 'done';
+  const S = repSt(), st = S[C.L.id] || [0, 0, 0, 0];
+  const box = C.errs || C.learn ? 0 : Math.min(SR_DAYS.length - 1, st[0] + 1);
+  S[C.L.id] = [box, Date.now() + (C.learn ? 0.75 : C.errs ? 0.5 : SR_DAYS[box] || 1) * 86400000, st[2] + 1, st[3] + (C.errs || C.learn ? 0 : 1)];
+  lsSet(REP_KEY, S);
+  if (O.done) O.done.res.push({ L: C.L, errs: C.errs, learn: C.learn });
+  sfx(C.errs && !C.learn ? 'move' : 'correct');
+  renderOpen();
+}
+const openCtl = { el: () => $('oboard'), fen: () => (O.cur ? O.cur.fen : '8/8/8/8/8/8/8/8 w - - 0 1'), get sel() { return O.sel; }, set sel(v) { O.sel = v; }, canMove: () => !!(O.cur && O.cur.status === 'play' && new Chess(O.cur.fen).turn() === O.cur.L.c), onMove: (m, d) => repMove(m, d), redraw: () => renderOpenBoard() };
+function renderOpenBoard() {
+  const C = O.cur, el = $('oboard'); if (!el || !C) return;
+  const flip = C.L.c === 'b';
+  el.innerHTML = boardHtml({ fen: C.fen, last: C.last, sel: O.sel, flip, mark: [] });
+  if (C.anim) { slidePiece(el, C.anim, flip); C.anim = null; }
+  const svg = el.querySelector('.arrows');
+  const guide = C.wrong || (C.learn && C.status === 'play' && new Chess(C.fen).turn() === C.L.c ? C.L.mv[C.k] : null);
+  if (svg && guide) { try { const m = new Chess(C.fen).move(guide); svg.innerHTML = arrowsSvg([[m.from + m.to, 'g', 0.9]], flip, 'oa'); } catch (e) { /* ignore */ } }
+}
+const repMoves = (L, upto) => lineTxt(L.mv.slice(0, upto == null ? L.mv.length : upto), 0, 'w');
+function repCard() {
+  const C = O.cur, L = C.L, n = O.queue.length;
+  let h = '<h2>' + esc(L.n) + ' <span class="small mute">avec les ' + (L.c === 'w' ? 'blancs' : 'noirs') + '</span></h2><p class="small mute">' + esc(L.g) + '</p>';
+  h += '<p class="mono">' + esc(repMoves(L, C.k) || '…') + '</p>';
+  if (C.status === 'play') {
+    if (C.wrong) h += '<p class="verdict blunder">Ce n\'est pas le coup de ton répertoire. Le coup prévu : <b>' + esc(C.wrong) + '</b> (flèche verte). Joue-le pour continuer.</p>';
+    else if (C.learn && new Chess(C.fen).turn() === L.c) h += '<p class="hint">Nouvelle ligne : joue le coup de la flèche verte. Demain, tu la rejoueras de mémoire.</p><div class="box"><h3>L\'idée</h3><p style="margin:0">' + esc(L.i) + '</p></div>';
+    else h += '<p>' + (new Chess(C.fen).turn() === L.c ? 'À toi : joue le coup de ton répertoire.' : 'L\'adversaire réfléchit…') + '</p>';
+    if (!C.wrong && !C.learn) h += '<div class="row"><button class="btn sm" data-op="show">Je ne sais plus</button></div>';
+  } else {
+    h += '<p class="verdict ' + (C.errs && !C.learn ? 'inaccuracy' : 'best') + '">' + (C.learn ? 'Ligne découverte. Elle revient demain : à jouer de mémoire cette fois.' : C.errs ? 'Ligne terminée avec ' + C.errs + ' oubli' + (C.errs > 1 ? 's' : '') + ' : elle revient bientôt.' : 'Ligne jouée sans faute. Elle reviendra plus tard pour vérifier.') + '</p>';
+    h += '<div class="box"><h3>L\'idée à retenir</h3><p style="margin:0">' + esc(L.i) + '</p></div>';
+    h += '<div class="row"><button class="btn sm pri" data-op="next">' + (n ? 'Ligne suivante ▸ (' + n + ')' : 'Terminer') + '</button><button class="btn sm" data-op="again">Rejouer cette ligne</button></div>';
+  }
+  h += '<div class="row"><button class="btn sm" data-op="quit">Quitter</button></div>';
+  return h;
+}
+function renderOpen() {
+  const el = $('v-open'); if (!el) return;
+  if (O.cur) {
+    if (!$('oboard')) {
+      el.innerHTML = '<div class="tstage ostage"><div class="tbcol"><div></div><div><div class="board" id="oboard"></div><p class="small mute tlegend">Clique ou glisse une pièce pour jouer.</p></div></div><div class="mcard tcard" id="ocard" aria-live="polite"></div></div>';
+      wireBoardCtl(openCtl);
+    }
+    el.classList.add('wide');
+    renderOpenBoard();
+    $('ocard').innerHTML = repCard();
+    return;
+  }
+  el.classList.remove('wide');
+  const c = O.c, S = repSt(), { due, fresh, all } = repDue(c);
+  const { games } = scopeGames();
+  const A = repAnalysis(games, c);
+  let h = '';
+  if (O.done && O.done.res.length) {
+    const R = O.done.res, nl = R.filter(r => r.learn).length, rv = R.filter(r => !r.learn), ok = rv.filter(r => !r.errs).length;
+    h += '<div class="box done-box"><h2>Révision terminée</h2><p>' + [nl ? nl + ' nouvelle' + (nl > 1 ? 's' : '') + ' ligne' + (nl > 1 ? 's' : '') + ' découverte' + (nl > 1 ? 's' : '') + ', à rejouer de mémoire demain' : '', rv.length ? ok + ' ligne' + (ok > 1 ? 's' : '') + ' révisée' + (ok > 1 ? 's' : '') + ' sans faute sur ' + rv.length + (ok < rv.length ? ' ; celles avec des oublis reviennent dès demain' : '') : ''].filter(Boolean).join('. ') + '.</p></div>';
+  }
+  h += '<div class="hhead"><h1>Ouvertures</h1><p>Un répertoire court et cohérent, construit à partir de tes parties : avec les blancs tu gardes 1.e4, avec les noirs tu joues toujours 1…c6 puis 2…d5, contre tout. Tu rejoues chaque ligne de mémoire ; une ligne ratée revient le lendemain, une ligne réussie de plus en plus tard. Chaque coup de ton camp a été vérifié par Stockfish.</p></div>';
+  h += '<div class="row" role="group" aria-label="Camp"><button class="cad" data-ocol="w" aria-pressed="' + (c === 'w') + '">Avec les blancs<span>' + REP.filter(x => x.c === 'w').length + '</span></button><button class="cad" data-ocol="b" aria-pressed="' + (c === 'b') + '">Avec les noirs<span>' + REP.filter(x => x.c === 'b').length + '</span></button></div>';
+  const learned = all.filter(x => S[x.id] && S[x.id][0] >= 3).length;
+  h += '<div class="kpis"><div class="kpi"><b>' + due.length + '</b><span>Lignes à revoir aujourd\'hui</span></div><div class="kpi"><b>' + fresh.length + '</b><span>Jamais travaillées</span></div><div class="kpi"><b>' + learned + ' / ' + all.length + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div>' + (A.recentN ? '<div class="kpi"><b>' + pct(A.recentN - A.nDev, A.recentN) + ' %</b><span>Tes ' + A.recentN + ' dernières parties : part où tu n\'as pas quitté ton répertoire</span></div>' : '') + '</div>';
+  const batch = repBatch(c);
+  h += '<div class="box"><h2>Révision du jour</h2><p class="small mute">' + (due.length ? 'Les lignes à revoir passent en premier, puis de nouvelles lignes.' : 'Rien à revoir : tu découvres de nouvelles lignes.') + ' Au plus 5 lignes, dont 3 nouvelles, environ 5 minutes.</p><div class="row"><button class="btn pri" data-op="start"' + (batch.length ? '' : ' disabled') + '>Réviser ' + batch.length + ' ligne' + (batch.length > 1 ? 's' : '') + '</button></div></div>';
+  if (A.devs.length) {
+    h += '<div class="box"><h2>Où tu sors du répertoire dans tes parties</h2><p class="small mute">Dans tes parties avec les ' + (c === 'w' ? 'blancs' : 'noirs') + ', la position était dans ton répertoire mais tu as joué autre chose.</p><table class="stack"><thead><tr><th>Après</th><th>Tu as joué</th><th>Répertoire</th><th class="num">Parties</th><th></th></tr></thead><tbody>'
+      + A.devs.map(d => '<tr><td data-l="Après" class="mono">' + esc(lineTxt(d.f.line, 0, 'w') || 'début') + '</td><td data-l="Tu as joué"><b>' + esc(d.f.played) + '</b></td><td data-l="Répertoire"><b style="color:var(--best)">' + esc(d.f.exp) + '</b> <span class="small mute">' + esc(d.f.L.n) + '</span></td><td data-l="Parties" class="num">' + d.n + '</td><td><button class="btn sm" data-oline="' + d.f.L.id + '">S\'entraîner</button></td></tr>').join('') + '</tbody></table></div>';
+  }
+  if (A.seq.length) h += '<div class="box"><h2>Ce que tu joues vraiment</h2><p class="small mute">Tes débuts les plus fréquents avec les ' + (c === 'w' ? 'blancs' : 'noirs') + ' (4 premiers demi-coups), sur ' + A.n + ' parties.</p><table class="stack"><thead><tr><th>Début</th><th class="num">Parties</th><th class="num">Score</th></tr></thead><tbody>' + A.seq.map(s => '<tr><td data-l="Début" class="mono">' + esc(lineTxt(s.s.split(' '), 0, 'w')) + '</td><td data-l="Parties" class="num">' + s.n + '</td><td data-l="Score" class="num">' + (s.nr ? pct(s.pts, s.nr) + ' %' : '–') + '</td></tr>').join('') + '</tbody></table></div>';
+  const groups = [...new Set(all.map(x => x.g))];
+  h += '<div class="box"><h2>Ton répertoire</h2>' + groups.map(gr => '<h3>' + esc(gr) + '</h3><div class="replines">' + all.filter(x => x.g === gr).map(L => { const st = S[L.id]; const lvl = st ? (st[0] >= 3 ? '<span class="okc">maîtrisée</span>' : st[1] <= Date.now() ? '<span class="warnc">à revoir</span>' : 'en cours (' + st[0] + '/3)') : '<span class="mute">nouvelle</span>'; return '<div class="repline"><div><b>' + esc(L.n) + '</b> <span class="small">· ' + lvl + '</span></div><div class="mono">' + esc(repMoves(L)) + '</div><div class="small">' + esc(L.i) + '</div><div><button class="btn sm" data-oline="' + L.id + '">S\'entraîner</button></div></div>'; }).join('') + '</div>').join('') + '</div>';
+  el.innerHTML = h;
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t) return;
+  if (t.dataset.ocol) { O.c = t.dataset.ocol; O.done = null; renderOpen(); return; }
+  if (t.dataset.oline) { const L = REP.find(x => String(x.id) === t.dataset.oline); if (L) { if (state.view !== 'open') setView('open'); O.done = null; repStart([L]); } return; }
+  const a = t.dataset.op; if (!a) return;
+  if (a === 'start' || a === 'todayOpen') { O.done = null; if (state.view !== 'open') setView('open'); repStart(repBatch(O.c)); }
+  else if (a === 'show') { const C = O.cur; if (C && C.status === 'play' && !C.wrong) { C.errs++; C.wrong = C.L.mv[C.k]; renderOpen(); } }
+  else if (a === 'again') { const L = O.cur && O.cur.L; if (L) { const q = O.queue; repStart([L, ...q]); } }
+  else if (a === 'next') { if (O.queue.length) repStart(O.queue); else { O.cur = null; sfx('done'); renderOpen(); } }
+  else if (a === 'quit') { O.cur = null; O.queue = []; renderOpen(); }
+});
+
 // ---------------- Vues
 function setView(v) {
   state.view = v;
@@ -3696,11 +3940,13 @@ function setView(v) {
   $('v-today').classList.toggle('hide', v !== 'today');
   $('v-habits').classList.toggle('hide', v !== 'habits');
   $('v-train').classList.toggle('hide', v !== 'train');
+  $('v-open').classList.toggle('hide', v !== 'open');
   $('v-import').classList.toggle('hide', v !== 'import');
   $('cadbar').classList.toggle('hide', v === 'import');
   if (v === 'today') renderToday();
   if (v === 'habits') renderHabits();
   if (v === 'train') renderTrain();
+  if (v === 'open') renderOpen();
   if (v === 'games') { renderList(); renderViewer(); }
   if (v === 'import') { renderSettings(); renderLayers(); renderLastGame(); renderIa(); }
 }
@@ -3710,6 +3956,7 @@ function renderAll() {
   else if (state.view === 'habits') renderHabits();
   else if (state.view === 'today') renderToday();
   else if (state.view === 'train') { if (!T.cur) renderTrain(); }
+  else if (state.view === 'open') { if (!O.cur) renderOpen(); }
   else { renderLayers(); renderLastGame(); }
 }
 
