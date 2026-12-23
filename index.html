@@ -3747,7 +3747,8 @@ const cloudOn = () => !!(CL.cfg && CL.cfg.rt);
 const cloudRedirect = () => location.origin + location.pathname.replace(/index\.html$/, '');
 const cloudIdOk = s => /^[\w-]+\.apps\.googleusercontent\.com$/.test(s);
 const b64u = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-function cloudSaveCfg() { if (CL.cfg) lsSet(CLOUD_KEY, CL.cfg); else try { localStorage.removeItem(CLOUD_KEY); } catch (e) { /* ignore */ } }
+function cloudSaveCfg() { // l'ID et le code secret sont gardés dès la saisie
+  if (CL.cfg) lsSet(CLOUD_KEY, CL.cfg); else try { localStorage.removeItem(CLOUD_KEY); } catch (e) { /* ignore */ } }
 function cloudRender() { renderStatus(); if (state.view === 'import') { renderDrive(); renderLayers(); } }
 
 // ---- Connexion
@@ -3839,13 +3840,23 @@ const partOf = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 3
 const trKey = tr => (tr ? Object.keys(tr).sort((a, b) => a - b).map(k => k + ':' + normSt(tr[k]).join(',')).join(';') : '');
 const gameSig = g => [g.id, g.upd || 0, g.an ? g.an.at + '/' + g.an.d : 0, g.me || '', trKey(g.tr)].join('|');
 const gameStamp = g => Math.max(g.upd || 0, g.added || 0);
+// Suivi d'un exercice ou d'une ligne [niveau, échéance, essais, …] : le changement le plus récent gagne.
+// Un suivi d'avant la synchro n'a pas de date (at = position de la date). S'il compte plus d'essais que l'autre, l'autre appareil
+// est reparti de zéro sans le connaître : on garde alors le niveau et les compteurs les plus hauts, avec l'échéance la plus récente.
+function mergeSt(x, y, at) {
+  const when = v => v[at] || (at === 9 ? v[7] : 0) || 0;
+  const d = when(y) - when(x) || y[2] - x[2] || (y.join() > x.join() ? 1 : -1);
+  const [w, l] = d > 0 ? [y, x] : [x, y];
+  if (!w[at] || l[at] || !w[2] || w[2] > l[2]) return w;
+  const o = w.slice();
+  for (const i of at === 9 ? [0, 2, 3, 4, 5, 6] : [0, 2, 3]) o[i] = Math.max(w[i], l[i]);
+  return o;
+}
 function mergeTr(a, b) {
   const o = { ...a };
   for (const k in b) {
     if (!o[k]) { o[k] = b[k]; continue; }
-    const x = normSt(o[k]), y = normSt(b[k]);
-    const d = (y[9] || y[7]) - (x[9] || x[7]) || y[2] - x[2] || (y.join() > x.join() ? 1 : -1);
-    if (d > 0) o[k] = b[k];
+    o[k] = mergeSt(normSt(o[k]), normSt(b[k]), 9);
   }
   return Object.keys(o).length ? o : undefined;
 }
@@ -3876,12 +3887,16 @@ function mergeProg(r) {
   let changed = false;
   const mine = cloudProg(), rAt = +r.setAt || 0, rs = sortObj(cleanSettings(r.settings));
   if (rAt > mine.setAt || (rAt === mine.setAt && JSON.stringify(rs) > JSON.stringify(mine.settings))) { Object.assign(state.settings, rs); CL.meta.setAt = rAt; changed = true; }
+  // un pseudo connu d'un seul appareil n'est jamais effacé par un réglage plus récent sans pseudo
+  const nm = [state.settings.names, mine.settings.names, rs.names].find(n => n && n.length);
+  if (nm && !state.settings.names.length) { state.settings.names = nm.slice(); changed = true; }
   const S = repSt();
   let rep = false;
   for (const id in r.rep || {}) {
     const y = r.rep[id], x = S[id];
     if (!/^\w{1,20}$/.test(id) || !Array.isArray(y) || y.length < 4 || y.length > 5 || !y.every(n => typeof n === 'number' && isFinite(n))) continue;
-    if (!x || ((y[4] || 0) - (x[4] || 0) || y[2] - x[2] || (y.join() > x.join() ? 1 : y.join() === x.join() ? 0 : -1)) > 0) { S[id] = y; rep = true; }
+    const m = x ? mergeSt(x, y, 4) : y;
+    if (!x || m.join() !== x.join()) { S[id] = m; rep = true; }
   }
   if (rep) lsSet(REP_KEY, S);
   const d = r.seance, l = mine.seance;
@@ -3971,7 +3986,7 @@ async function cloudSync() {
 async function cloudStart() {
   if (!cloudAble) return;
   const c = lsGet(CLOUD_KEY);
-  if (c && cloudIdOk(c.id || '') && c.secret) CL.cfg = c;
+  if (c && typeof c.id === 'string' && typeof c.secret === 'string') { CL.cfg = c; CL.setup = !c.rt && !!(c.id || c.secret); }
   const m = await kvGet('cloud');
   if (m && m.md5) { CL.meta = { md5: m.md5, sig: m.sig || {}, del: m.del || {}, setAt: +m.setAt || 0 }; CL.at = m.at || 0; }
   CL.later = !!(await kvGet('driveLater'));
@@ -3981,7 +3996,7 @@ async function cloudStart() {
   cloudRender(); renderBanners();
   if (back) { renderDrive(); $('driveBox').scrollIntoView({ block: 'start' }); }
 }
-document.addEventListener('input', e => { const i = e.target.id; if (i === 'drId' || i === 'drSecret') CL.cfg = { id: $('drId').value.trim(), secret: $('drSecret').value.trim() }; });
+document.addEventListener('input', e => { const i = e.target.id; if (i === 'drId' || i === 'drSecret') CL.cfg = { id: $('drId').value.trim(), secret: $('drSecret').value.trim() }; if (i === 'drId' || i === 'drSecret') cloudSaveCfg(); });
 document.addEventListener('visibilitychange', () => { if (!cloudOn()) return; if (document.hidden) { if (lsTimer) saveLocalNow(); if (CL.timer) cloudSync(); } else if (Date.now() - CL.at > 20000) cloudSync(); });
 addEventListener('online', () => cloudSoon(500));
 setInterval(() => { if (!document.hidden && cloudOn() && CL.st === 'ok' && !CL.timer && Date.now() - CL.at > 170000) cloudSync(); }, 60000);
@@ -4006,18 +4021,18 @@ function renderDrive() {
     h += '<p style="margin:0">' + ({ ok: '<b class="okc">✓ Synchronisé.</b> ', sync: '<b>Synchronisation en cours' + (CL.prog ? ' : ' + esc(CL.prog) : '') + '…</b> ', offline: '<b>Hors ligne.</b> Tu peux continuer : tout partira au retour du réseau. ', reauth: '<b class="warnc">À reconnecter.</b> ', error: '<b class="warnc">La synchro a échoué.</b> ' }[CL.st] || '') + n + ' ' + pl(n, 'partie') + ', tes exercices et tes ouvertures sont copiés automatiquement dans le dossier « Coach échecs » de ton Drive.' + (CL.at ? ' <span class="mute">Dernière synchro : ' + esc(new Date(CL.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '.</span>' : '') + '</p>';
     if (CL.err) h += '<p class="msg err" style="margin:0">' + esc(CL.err) + (CL.help ? ' <a href="' + esc(CL.help) + '" target="_blank" rel="noopener">L\'activer</a>, attends une minute, puis synchronise.' : '') + '</p>';
     h += '<div class="row">' + (CL.st === 'reauth' ? '<button class="btn pri" data-act="drLogin">Se reconnecter à Google</button>' : '<button class="btn" data-act="drSync"' + (CL.busy ? ' disabled' : '') + '>Synchroniser</button>') + '<button class="btn' + (CL.st === 'reauth' ? '' : ' pri') + '" data-act="drQr">' + (CL.qr ? 'Masquer le code' : 'Ajouter un autre appareil') + '</button><button class="btn" data-act="drOff">Déconnecter</button></div>';
-    if (CL.qr) h += '<div class="qrbox"><div class="qr">' + CL.qr + '</div><div><p style="margin:0"><b>Scanne ce code avec l\'appareil photo du téléphone</b>, ouvre le lien, puis appuie sur « Se connecter à Google » avec le même compte.</p><p class="small mute">Ce code contient ton code secret Google : ne le partage pas. À lui seul il ne donne pas accès à ton Drive, il faut aussi ton compte.</p><button class="btn sm" data-act="drCopy">Copier le lien</button> <span class="small" id="drMsg" aria-live="polite"></span></div></div>';
+    if (CL.qr) h += '<div class="qrbox"><div class="qr">' + CL.qr + '</div><div><p style="margin:0">' + (isPhone() ? '<b>Pour relier ton ordinateur</b> : copie le lien, envoie-le-toi, puis ouvre-le sur le PC dans le navigateur où tu utilises le coach. Clique ensuite « Se connecter à Google » avec le même compte.' : '<b>Scanne ce code avec l\'appareil photo du téléphone</b>, ouvre le lien, puis appuie sur « Se connecter à Google » avec le même compte.') + '</p><p class="small mute">Ce code et ce lien contiennent ton code secret Google : ne les partage pas. À lui seul il ne donne pas accès à ton Drive, il faut aussi ton compte.</p><button class="btn sm" data-act="drCopy">Copier le lien</button> <span class="small" id="drMsg" aria-live="polite"></span></div></div>';
   } else {
     if (CL.err) h += '<p class="msg err" style="margin:0">' + esc(CL.err) + '</p>';
     if (CL.linked && CL.cfg) h += '<p style="margin:0">Cet appareil est prêt. Connecte-toi avec le même compte Google que sur ton autre appareil : tes parties et ta progression arrivent toutes seules.</p><div class="row"><button class="btn pri" data-act="drLogin">Se connecter à Google</button></div>';
     else if (!CL.setup) h += '<p style="margin:0">Garde les mêmes parties et la même progression sur tous tes appareils, avec une copie automatique dans ton propre Google Drive. L\'appli ne voit que les fichiers qu\'elle y crée.</p><div class="row"><button class="btn pri" data-act="drSetup">Connecter Google Drive</button></div><p class="small mute" style="margin:0">Déjà connecté sur un autre appareil ? Là-bas, appuie sur « Ajouter un autre appareil » et scanne le code avec celui-ci.</p>';
-    else h += '<p style="margin:0">À faire une seule fois, sur ordinateur, avec ton compte Google personnel. Compte environ 5 minutes. C\'est gratuit, sans carte bancaire.</p><ol class="steps">'
+    else h += '<p style="margin:0">À faire une seule fois, avec ton compte Google personnel. Compte 5 à 10 minutes. C\'est gratuit, sans carte bancaire.' + (isPhone() ? ' <b>Depuis un téléphone, c\'est possible</b> : si un bouton manque sur une page Google, menu ⋮ de Chrome, puis « Version pour ordinateur ».' : '') + '</p><ol class="steps">'
       + '<li>' + L('project', 'Crée un projet Google') + ', nomme-le « Coach echecs », puis vérifie qu\'il est bien sélectionné en haut de la page.</li>'
       + '<li>Ouvre ' + L('api', 'Google Drive API') + ' et clique « Activer ».</li>'
       + '<li>Ouvre ' + L('brand', 'Google Auth Platform') + ', clique « Commencer » : nom « Coach echecs », ton e-mail, audience « Externe », puis « Créer ».</li>'
       + '<li>Dans ' + L('audience', 'Audience') + ', clique « Publier l\'application ». Sans ça, Google te déconnecte tous les 7 jours.</li>'
       + '<li>' + L('client', 'Crée un client OAuth') + ' de type « Application Web ». Dans « URI de redirection autorisés », colle <code>' + esc(cloudRedirect()) + '</code> <button class="btn sm" data-act="drCopyUri">Copier</button></li>'
-      + '<li>Google affiche deux codes. Colle-les ici tout de suite : le code secret n\'est montré qu\'une fois.</li></ol>'
+      + '<li>Google affiche deux codes : copie chacun avec son bouton et colle-le ici avant de fermer la fenêtre. Le code secret n\'est montré qu\'une fois.</li></ol>'
       + '<div class="field"><label for="drId">ID client</label><input type="text" id="drId" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com" value="' + esc((CL.cfg && CL.cfg.id) || '') + '"></div>'
       + '<div class="field"><label for="drSecret">Code secret du client</label><input type="password" id="drSecret" autocomplete="off" spellcheck="false" placeholder="GOCSPX-…" value="' + esc((CL.cfg && CL.cfg.secret) || '') + '"></div>'
       + '<div class="row"><button class="btn pri" data-act="drSave">Se connecter à Google</button></div>';
