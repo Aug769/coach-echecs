@@ -20,9 +20,23 @@ Une IA qui tourne sur ton PC avec [Ollama](https://ollama.com) rédige des expli
 2. Autorise le site : `setx OLLAMA_ORIGINS "https://aug769.github.io"` (Windows), puis quitte et relance Ollama.
 3. Dans « Importer & sauvegarde » : coche « Activer l'IA locale », puis « Tester la connexion ».
 
+## Sur téléphone
+
+Ouvre le site dans Chrome (Android) puis menu ⋮ → « Installer l'application », ou dans Safari (iPhone) Partager → « Sur l'écran d'accueil ». L'appli s'ouvre en plein écran et fonctionne sans réseau (`sw.js`, `manifest.webmanifest`).
+
+## Synchronisation Google Drive (optionnelle)
+
+« Importer & sauvegarde » → « Connecter Google Drive » affiche les étapes. Il faut créer une fois un client OAuth « Application Web » dans ton propre projet Google, avec l'adresse du site comme URI de redirection.
+
+- L'ID et le code secret du client restent dans le navigateur. Ne les ajoute jamais à ce dépôt.
+- Accès demandé : `drive.file`, c'est-à-dire seulement les fichiers créés par l'appli (dossier « Coach échecs »).
+- Les parties sont réparties en 16 fichiers `parties-XX.json.gz`, plus `progression.json.gz` (réglages, ouvertures, séance du jour). Seuls les morceaux modifiés sont renvoyés.
+- Deux appareils utilisés en même temps sont fusionnés partie par partie et exercice par exercice. Les suppressions suivent aussi.
+- Restent propres à chaque appareil : thème, taille d'affichage, IA locale.
+
 ## Où sont tes données
 
-- Dans ton navigateur (IndexedDB), sur ton ordinateur. Rien n'est envoyé ailleurs.
+- Dans ton navigateur (IndexedDB), sur ton appareil. Rien n'est envoyé ailleurs, sauf vers ton propre Google Drive si tu le connectes.
 - Dans Chrome ou Edge : sauvegarde automatique dans un fichier `.json` que tu choisis une fois.
 - Ailleurs : un fichier de sauvegarde est téléchargé à chaque import, ou à la demande.
 - Pour tout restaurer : « Importer & sauvegarde » → « Ouvrir un fichier » → choisis la sauvegarde `.json`.
@@ -31,4 +45,5 @@ Une IA qui tourne sur ton PC avec [Ollama](https://ollama.com) rédige des expli
 
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js) 18 lite, GPLv3 : voir `stockfish-license.txt`.
 - [chess.js](https://github.com/jhlywa/chess.js), licence BSD : voir `chessjs-license.txt`.
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) de Kazuhiko Arase, licence MIT.
 - Noms d'ouvertures : [lichess chess-openings](https://github.com/lichess-org/chess-openings), CC0.

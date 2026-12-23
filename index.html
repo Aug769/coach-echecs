@@ -2,7 +2,10 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2a1d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coach échecs">
 <title>Coach d'échecs Stockfish</title>
 <meta name="claude:search" content="Outil d'analyse de parties d'échecs : on colle une partie au format PGN, le moteur Stockfish l'analyse dans le navigateur et l'outil repère gaffes, erreurs et mauvaises habitudes avec des conseils. Les parties sont rangées par cadence (bullet, blitz, rapide, daily) avec échiquier, courbe d'évaluation et liste de coups. Proche d'un rapport de partie à la chess.com ou lichess.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%233a2618%22/%3E%3Ctext x=%2232%22 y=%2248%22 font-size=%2244%22 text-anchor=%22middle%22 fill=%22%23f5ece2%22%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
@@ -54,12 +57,12 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
 <header class="top">
   <div class="brand"><svg class="pcs" viewBox="0 0 100 100" aria-hidden="true"><use href="#pc-wn"/></svg>Coach d'échecs</div>
   <nav class="tabs" role="tablist" aria-label="Vues">
-    <button role="tab" id="t-today" aria-selected="false" data-view="today">Aujourd'hui</button>
-    <button role="tab" id="t-games" aria-selected="true" data-view="games">Parties</button>
-    <button role="tab" id="t-habits" aria-selected="false" data-view="habits">Mes habitudes</button>
-    <button role="tab" id="t-train" aria-selected="false" data-view="train">Entraînement</button>
-    <button role="tab" id="t-open" aria-selected="false" data-view="open">Ouvertures</button>
-    <button role="tab" id="t-import" aria-selected="false" data-view="import">Importer &amp; sauvegarde</button>
+    <button role="tab" id="t-today" aria-selected="false" data-view="today"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></svg><span class="tl">Aujourd'hui</span><span class="ts">Aujourd'hui</span></button>
+    <button role="tab" id="t-games" aria-selected="true" data-view="games"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="tl">Parties</span><span class="ts">Parties</span></button>
+    <button role="tab" id="t-habits" aria-selected="false" data-view="habits"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg><span class="tl">Mes habitudes</span><span class="ts">Habitudes</span></button>
+    <button role="tab" id="t-train" aria-selected="false" data-view="train"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2"/></svg><span class="tl">Entraînement</span><span class="ts">Exercices</span></button>
+    <button role="tab" id="t-open" aria-selected="false" data-view="open"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6C10 4.5 7 4 4 4.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14C17 4 14 4.5 12 6zM12 6v14"/></svg><span class="tl">Ouvertures</span><span class="ts">Ouvertures</span></button>
+    <button role="tab" id="t-import" aria-selected="false" data-view="import"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10a4 4 0 0 1 0 8M12 21v-8M9 15.5l3-3 3 3"/></svg><span class="tl">Importer &amp; sauvegarde</span><span class="ts">Importer</span></button>
   </nav>
   <div class="status" id="status"><span class="chip off">Chargement…</span></div>
   <div class="zoomctl" role="group" aria-label="Taille de l'affichage"><button class="sndbtn" id="zoomOut" aria-label="Réduire la taille">A−</button><button class="sndbtn" id="zoomIn" aria-label="Agrandir">A+</button><button class="sndbtn small hide" id="zoomAuto" title="Revenir à la taille automatique">auto</button></div>
@@ -305,6 +308,8 @@ footer a{color:inherit}
     </div>
   </div>
 
+  <div class="box hide" id="installBox"></div>
+  <div class="box hide" id="driveBox"></div>
   <div class="box" id="iaBox" style="margin-bottom:16px"></div>
 
   <div class="grid2">
@@ -324,6 +329,43 @@ footer a{color:inherit}
     </div>
   </div>
 </section>
+<style>
+.ti,.ts{display:none}
+.qrbox{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start}.qr{background:#fff;border-radius:10px;overflow:hidden}.qr svg{display:block;width:100%;height:auto}
+.steps{margin:0;padding-left:22px;display:grid;gap:8px}
+.backlist{display:none}
+#driveBox{scroll-margin-top:110px}#driveBox a{color:var(--acc)}.field input[type=password]{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+@media(max-width:700px){
+  .qrbox{grid-template-columns:minmax(0,1fr)}.qr{max-width:240px}
+  body{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+  .top{position:sticky;padding:6px 12px;padding-top:calc(6px + env(safe-area-inset-top));gap:8px;flex-wrap:nowrap}
+  .brand{font-size:17px}.brand .pcs{width:26px;height:26px}
+  .zoomctl,.chip.sec{display:none}
+  .status{flex:0 1 auto;flex-wrap:nowrap;overflow:hidden}.status .prog{font-size:0;gap:0}.status .prog i{width:44px}
+  .sndbtn{min-height:40px;flex:none}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:var(--wood);border-top:1px solid var(--topline);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
+  .tabs button{display:grid;justify-items:center;align-content:center;gap:2px;padding:4px 0;min-height:52px;font-size:clamp(10px,2.75vw,11px);letter-spacing:-.01em;line-height:1.2}
+  .ti{display:block;width:22px;height:22px}.ts{display:block}.tl{display:none}
+  #driveBox{scroll-margin-top:70px}
+  .cadbar{padding:8px 12px}.banner{padding:10px 12px}
+  body.solo .cadbar,body.solo #banners{display:none}
+  .viewer,#v-today,#v-habits,#v-train,#v-open,#v-import{padding:14px 12px 28px}
+  .bcol,.tbcol{grid-template-columns:12px auto;gap:6px}.ebar span{display:none}
+  .ostage .tbcol{gap:0}
+  .bcol .board,.tstage .board{width:min(calc(100vw / var(--z,1) - 42px),calc(100vh / var(--z,1) - 190px));min-width:260px}
+  .ostage .board{width:min(calc(100vw / var(--z,1) - 24px),calc(100vh / var(--z,1) - 190px))}
+  .tlegend{display:none}
+  .bcol .cf,.bcol .cr,.tbcol .cf,.tbcol .cr{font-size:2.8cqw}
+  .nav .btn{flex:1 1 0;min-width:0;padding:0 8px}.nav .btn[data-act=nextErr]{flex:1 0 100%}
+  .side{max-height:none;border:0}
+  body.mlist .viewer,body:not(.mlist) .side{display:none}
+  .backlist{display:inline-flex;justify-self:start}
+  .hhead p{font-size:15px}.grid2{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  textarea{min-height:130px}
+  footer{padding:14px 12px}
+}
+</style>
 </main>
 
 <footer>
@@ -1380,7 +1422,7 @@ function cleanTr(x) {
   const o = {};
   let n = 0;
   for (const [k, v] of Object.entries(x)) {
-    if (!/^\d{1,3}$/.test(k) || !Array.isArray(v) || v.length < 4 || v.length > 9 || !v.every(z => typeof z === 'number' && isFinite(z) && z >= 0)) continue;
+    if (!/^\d{1,3}$/.test(k) || !Array.isArray(v) || v.length < 4 || v.length > 10 || !v.every(z => typeof z === 'number' && isFinite(z) && z >= 0)) continue;
     o[k] = v.map(Number); if (++n >= 200) break;
   }
   return n ? o : null;
@@ -1440,10 +1482,12 @@ function saveLocalNow() {
         tx.objectStore('kv').put({ settings: state.settings, synced: [...state.synced] }, 'meta');
         await txDone(tx);
         state.store = 'idb';
+        cloudSoon();
         return;
       } catch (e) { for (const id of put) G.dirty.add(id); for (const id of del) G.gone.add(id); }
     }
     saveLocalLS();
+    cloudSoon();
   });
   return idbBusy;
 }
@@ -1511,11 +1555,13 @@ function pushGame(g) {
   return dbOp(async () => { const cur = state.games.get(id); if (!cur || cur._slim) return; await state.db.collection('games').doc(id).set(JSON.parse(JSON.stringify(cur))); state.synced.add(id); saveLocal(); }).finally(() => writingIds.delete(id));
 }
 function delRemote(id) {
+  cloudDeleted(id);
   if (!state.db) return;
   dbOp(async () => { await state.db.collection('games').doc(id).delete(); state.synced.delete(id); saveLocal(); });
 }
 let setTimer = null, setWrite = Promise.resolve();
 function pushSettings() {
+  CL.meta.setAt = Date.now(); kvSet('cloud', CL.meta);
   saveLocal();
   if (!state.db) return;
   clearTimeout(setTimer);
@@ -1867,7 +1913,7 @@ function afterImport(r) {
     renderBanners();
     queueUnanalyzed(r.added);
     selectGame(r.added[r.added.length - 1]);
-    setView('games');
+    setList(false); setView('games'); navPush();
   } else renderAll();
 }
 function lastGameText() {
@@ -1893,9 +1939,11 @@ function renderStatus() {
   const s = [];
   const db = { ok: pendingWrites > 2 ? ['warn', 'Compte : envoi en cours (' + pendingWrites + ')'] : ['ok', 'Compte : sauvegardé'], wait: ['warn', 'Compte : connexion…'], slow: ['warn', 'Compte : ne répond pas encore'], off: ['off', 'Compte : indisponible'], ro: ['warn', 'Compte : lecture seule'], full: ['warn', 'Compte : plein'] }[state.dbState] || ['off', ''];
   if (inClaude) s.push('<span class="chip ' + db[0] + '">' + esc(db[1]) + '</span>');
-  else s.push('<span class="chip ' + (state.store ? 'ok' : 'warn') + '">Navigateur : ' + (state.store ? 'sauvegardé' : 'indisponible') + '</span>');
-  if (state.file.on) s.push('<span class="chip ' + (state.file.err ? 'warn' : 'ok') + '">Fichier : ' + (state.file.err ? 'erreur' : 'auto') + '</span>');
-  else { const dl = state.dl || !inClaude; s.push('<span class="chip ' + (state.settings.autoBackup && dl ? 'ok' : 'off') + '">Fichier : ' + (state.settings.autoBackup && dl ? 'à chaque import' : 'manuel') + '</span>'); }
+  const cc = cloudChip();
+  if (cc) s.push('<span class="chip ' + cc[0] + '">' + esc(cc[1]) + '</span>');
+  if (!inClaude && !cc) s.push('<span class="chip sec ' + (state.store ? 'ok' : 'warn') + '">Navigateur : ' + (state.store ? 'sauvegardé' : 'indisponible') + '</span>');
+  if (state.file.on) s.push('<span class="chip sec ' + (state.file.err ? 'warn' : 'ok') + '">Fichier : ' + (state.file.err ? 'erreur' : 'auto') + '</span>');
+  else { const dl = state.dl || !inClaude; s.push('<span class="chip sec ' + (state.settings.autoBackup && dl ? 'ok' : 'off') + '">Fichier : ' + (state.settings.autoBackup && dl ? 'à chaque import' : 'manuel') + '</span>'); }
   if (state.running) {
     const j = state.running;
     const g = state.games.get(j.id);
@@ -1920,7 +1968,9 @@ function renderBanners() {
     if (state.file.state === 'prompt') b.push('<div class="banner"><p><b>Sauvegarde automatique dans un fichier.</b> Autorise l\'app à écrire dans <code>Documents/Coach-echecs</code> : tes parties y seront copiées à chaque changement (parties.json et parties.pgn).</p><button class="btn pri sm" data-act="enableFile">Activer</button></div>');
     else if (state.file.state === 'denied') b.push('<div class="banner"><p>La sauvegarde fichier est refusée. Tu peux la réactiver dans les permissions de l\'app.</p><button class="btn sm" data-act="manage">Permissions</button></div>');
   }
-  if (FSA && !state.file.on) {
+  if (cloudAble && !cloudOn() && !CL.later && !CL.linked && state.view !== 'import') b.push('<div class="banner"><p><b>Retrouve tout sur ton téléphone et ton ordinateur.</b> Connecte ton Google Drive : parties et progression s\'y copient toutes seules.</p><button class="btn pri sm" data-act="drGo">Connecter</button><button class="btn sm" data-act="drLater">Plus tard</button></div>');
+  if (cloudOn() && CL.st === 'reauth') b.push('<div class="banner"><p><b>Google Drive est à reconnecter.</b> Tes parties restent enregistrées sur cet appareil en attendant.</p><button class="btn pri sm" data-act="drLogin">Se reconnecter</button></div>');
+  if (FSA && !state.file.on && !isPhone() && (!cloudAble || CL.later || cloudOn())) {
     if (state.file.state === 'resume' && state.fileHandle) b.push('<div class="banner"><p><b>Sauvegarde automatique en pause.</b> Ton navigateur redemande l\'autorisation d\'écrire dans « ' + esc(state.fileHandle.name) + ' ».</p><button class="btn pri sm" data-act="resumeFile">Reprendre</button></div>');
     else if (state.file.state === 'choose' && !state.fsaLater && state.games.size) b.push('<div class="banner"><p><b>Sauvegarde automatique sur ton PC.</b> Choisis une fois un fichier : tes parties y seront copiées à chaque changement.</p><button class="btn pri sm" data-act="chooseFile">Choisir le fichier</button><button class="btn sm" data-act="laterFile">Plus tard</button></div>');
   }
@@ -2027,7 +2077,7 @@ function renderViewer() {
   const rTxt = { win: 'Victoire', loss: 'Défaite', draw: 'Nulle', unk: g.h.Result || '' }[r];
   const link = String(g.h.Link || '').startsWith('https://www.chess.com/') ? g.h.Link : null;
   const op = openingOf(g);
-  let h = '<div class="ghead"><div><h1>' + esc(g.h.White || 'Blancs') + ' <span class="mute small" style="font:600 16px Inter">' + esc(g.h.WhiteElo || '') + '</span> – ' + esc(g.h.Black || 'Noirs') + ' <span class="mute small" style="font:600 16px Inter">' + esc(g.h.BlackElo || '') + '</span></h1>';
+  let h = '<button class="btn sm backlist" data-act="backList">‹ Toutes les parties</button><div class="ghead"><div><h1>' + esc(g.h.White || 'Blancs') + ' <span class="mute small" style="font:600 16px Inter">' + esc(g.h.WhiteElo || '') + '</span> – ' + esc(g.h.Black || 'Noirs') + ' <span class="mute small" style="font:600 16px Inter">' + esc(g.h.BlackElo || '') + '</span></h1>';
   h += '<div class="meta"><span class="res ' + r + '" style="display:inline-grid;width:auto;padding:0 8px;height:22px">' + esc(rTxt) + '</span><span>' + esc(CAT_NAME[t.cat] + ' · ' + t.label) + '</span>' + (dateFr(g) ? '<span>' + esc(dateFr(g)) + '</span>' : '') + (g.h.Termination ? '<span>' + esc(g.h.Termination) + '</span>' : '') + '<span>' + esc(op.name) + (op.eco ? ' (' + esc(op.eco) + ')' : '') + '</span>' + (link ? '<a href="' + esc(link) + '" rel="noopener">Voir sur chess.com</a>' : '') + '</div></div>';
   h += '<div class="gacts">' + (g.me ? '' : [g.h.White, g.h.Black].filter(Boolean).map(n => '<button class="btn sm" data-act="pickName" data-name="' + esc(n) + '">Je suis ' + esc(n) + '</button>').join('')) + '<button class="btn sm" data-act="flip" aria-label="Retourner l\'échiquier">⇅ Retourner</button>' + (g.an ? '<button class="btn sm" data-act="reanalyze">Réanalyser</button>' : '') + delHtml() + '</div></div>';
   const running = state.running && state.running.id === g.id;
@@ -2358,6 +2408,7 @@ function drawArrows() {
   svg.innerHTML = arrowsSvg(list, state.flip, 'ga');
 }
 function renderEvalBar() {
+  if (!$('ebar')) return;
   const g = state.games.get(state.cur);
   const fen = dispPos().fen;
   let e = null;
@@ -2854,12 +2905,12 @@ function finishPuzzle(ok) {
   if (C.res === 'fail' && T.series && !C.x.requeued && T.series.length < 30) T.series.push({ ...C.x, requeued: true });
   renderTrain();
 }
-// Suivi d'une position : [boîte, échéance, essais, réussis du 1er coup, réussis avec aide, ratés, mauvais coups, dernier essai, retirée]
+// Suivi d'une position : [boîte, échéance, essais, réussis du 1er coup, réussis avec aide, ratés, mauvais coups, dernier essai, retirée, dernier changement]
 function normSt(v) {
-  if (!Array.isArray(v)) return [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const st = v.slice(0, 9).map(Number);
+  if (!Array.isArray(v)) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const st = v.slice(0, 10).map(Number);
   if (st.length === 4) st.push(0, Math.max(0, st[2] - st[3]), 0, 0);
-  while (st.length < 9) st.push(0);
+  while (st.length < 10) st.push(0);
   return st;
 }
 const isOut = st => !!(st && st[8]);
@@ -2870,7 +2921,7 @@ function recordTrain(x, res, wrongs) {
   const now = Date.now(), DAY = 86400000;
   const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
   const st = normSt(tr[x.k]);
-  st[2]++; st[6] += wrongs || 0; st[7] = now;
+  st[2]++; st[6] += wrongs || 0; st[7] = st[9] = now;
   if (res === 'clean') { st[3]++; st[0] = Math.min(SR_DAYS.length - 1, st[0] + 1); st[1] = now + SR_DAYS[st[0]] * DAY; }
   else if (res === 'helped') { st[4]++; st[0] = Math.max(1, st[0]); st[1] = now + DAY; }
   else { st[5]++; st[0] = 1; st[1] = now + DAY; }
@@ -2881,7 +2932,8 @@ function setTrPos(gid, k, fn) {
   const g = state.games.get(gid); if (!g) return;
   const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
   const st = fn(normSt(tr[k]));
-  if (st) tr[k] = st; else delete tr[k];
+  // une position remise à zéro garde une trace datée, pour que l'effacement suive sur les autres appareils
+  const ns = normSt(st); ns[9] = Date.now(); tr[k] = ns;
   saveTr(g);
 }
 function renderTrainBoard() {
@@ -3103,6 +3155,7 @@ function renderTrain() {
   const el = $('v-train');
   if (!el) return;
   if (!state.openingsReady) { el.innerHTML = '<div class="hhead"><h1>Chargement…</h1></div>'; return; }
+  if (state.view === 'train') document.body.classList.toggle('solo', !!T.cur);
   if (T.cur) {
     if (!$('tboard') || !el.querySelector('.tstage')) {
       el.innerHTML = '<div class="tstage"><div class="tside" id="tside"></div><div class="tbcol"><div class="ebar" id="tebar"></div><div><div class="board" id="tboard"></div><p class="small mute tlegend">Clique ou glisse une pièce pour jouer.</p></div></div><div class="mcard tcard" id="tcard" aria-live="polite"></div></div>';
@@ -3450,6 +3503,7 @@ function renderIa() {
   const el = $('iaBox'); if (!el) return;
   const t = IA.test, origin = location.origin;
   let h = '<h2>IA locale (optionnel)</h2><p class="small mute" style="margin:0">Une IA qui tourne sur ton PC avec <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a> rédige des explications variées à partir des calculs de Stockfish. Tes parties ne quittent pas ton ordinateur.</p>';
+  if (isPhone()) h += '<p class="small" style="margin:0">Cette IA tourne sur ton PC : elle ne répond pas depuis un téléphone. Tout le reste de l\'appli y fonctionne.</p>';
   if (inClaude) h += '<p class="small" style="margin:0">Dans la version Claude, la page n\'a pas accès à ton PC : utilise l\'IA locale depuis ton site GitHub.</p>';
   h += '<label class="check"><input type="checkbox" id="iaOn"' + (IA.cfg.on ? ' checked' : '') + '> <span>Activer l\'IA locale</span></label>';
   if (IA.cfg.on) {
@@ -3661,7 +3715,7 @@ function startSeance() {
   if (!S || !S.list.length) return;
   T.nextSession = { id: Date.now(), title: S.h1 ? S.h1.title : '', saved: false };
   T.done = false; T.cur = null;
-  setView('train');
+  setView('train'); navPush();
   startSeries(S.list);
 }
 function seanceDone() {
@@ -3669,7 +3723,7 @@ function seanceDone() {
   if (!sess.saved) {
     sess.saved = true;
     const c = { clean: 0, helped: 0, fail: 0 }; for (const r of res) c[r.res]++;
-    lsSet(SEANCE_KEY, { date: todayStr(), n: res.length, ...c });
+    lsSet(SEANCE_KEY, { date: todayStr(), n: res.length, ...c }); cloudSoon();
   }
   if (!iaReady()) return '';
   const key = 'd|' + sess.id;
@@ -3678,6 +3732,349 @@ function seanceDone() {
   const fails = res.filter(r => r.res !== 'clean').length;
   return '<div class="box" style="margin-bottom:16px"><h2>Débrief du coach (IA)</h2>' + iaBox(key, 'Débrief de la séance', '-') + (fails ? '<div class="row"><button class="btn sm pri" data-act="redoFails">Refaire tout de suite ' + (fails > 1 ? fails + ' positions pas réussies' : 'la position pas réussie') + ' du premier coup ▸</button></div>' : '') + '</div>';
 }
+
+// ---------------- Google Drive : synchronisation entre appareils (hors version Claude)
+// Tes identifiants Google restent dans ce navigateur ; l'appli n'a accès qu'aux fichiers qu'elle crée (portée drive.file).
+// Les parties sont réparties en 16 fichiers compressés, pour ne renvoyer que ce qui change. Chaque synchro fusionne
+// partie par partie et exercice par exercice : deux appareils utilisés en parallèle ne s'écrasent pas.
+const CLOUD_KEY = 'coach-echecs-drive', CLOUD_AUTH_KEY = 'coach-echecs-drive-auth';
+const CLOUD_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const CLOUD_PARTS = 16;
+const DRIVE_API = 'https://www.googleapis.com/drive/v3/files', DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
+const CL = { cfg: null, st: 'off', tok: null, exp: 0, tokP: null, meta: { md5: {}, sig: {}, del: {}, setAt: 0 }, at: 0, err: '', help: '', busy: false, again: false, first: true, timer: null, fails: 0, setup: false, qr: '', prog: '' };
+const cloudAble = !inClaude && typeof CompressionStream === 'function';
+const cloudOn = () => !!(CL.cfg && CL.cfg.rt);
+const cloudRedirect = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const cloudIdOk = s => /^[\w-]+\.apps\.googleusercontent\.com$/.test(s);
+const b64u = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function cloudSaveCfg() { if (CL.cfg) lsSet(CLOUD_KEY, CL.cfg); else try { localStorage.removeItem(CLOUD_KEY); } catch (e) { /* ignore */ } }
+function cloudRender() { renderStatus(); if (state.view === 'import') { renderDrive(); renderLayers(); } }
+
+// ---- Connexion
+async function cloudLogin() {
+  const rnd = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const auth = { state: rnd(), ver: rnd(), at: Date.now() };
+  lsSet(CLOUD_AUTH_KEY, auth);
+  const ch = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(auth.ver))));
+  if (state.games.dirty.size) await saveLocalNow();
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CL.cfg.id, redirect_uri: cloudRedirect(), response_type: 'code', scope: CLOUD_SCOPE, access_type: 'offline', prompt: 'consent', state: auth.state, code_challenge: ch, code_challenge_method: 'S256' });
+}
+async function cloudTokenReq(p) {
+  let r;
+  try { r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id: CL.cfg.id, client_secret: CL.cfg.secret, ...p }) }); } catch (e) { throw Object.assign(new Error('hors ligne'), { kind: 'offline' }); }
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) return j;
+  const msg = { invalid_client: 'Google ne reconnaît pas l\'identifiant ou le code secret. Vérifie que tu les as copiés en entier.', invalid_grant: 'L\'autorisation Google a expiré ou a été retirée. Reconnecte-toi.', redirect_uri_mismatch: 'L\'adresse de redirection du client Google doit être exactement ' + cloudRedirect() }[j.error] || 'Google a refusé la connexion (' + (j.error || r.status) + ').';
+  throw Object.assign(new Error(msg), { kind: r.status >= 500 || r.status === 429 ? 'retry' : 'auth' });
+}
+async function cloudToken(force) {
+  if (!force && CL.tok && Date.now() < CL.exp) return CL.tok;
+  if (!CL.tokP) CL.tokP = cloudTokenReq({ grant_type: 'refresh_token', refresh_token: CL.cfg.rt }).then(j => { CL.tok = j.access_token; CL.exp = Date.now() + ((j.expires_in || 3600) - 90) * 1000; return CL.tok; }).finally(() => { CL.tokP = null; });
+  return CL.tokP;
+}
+// Retour de la page Google (?code=…) ou lien de jumelage (#drive=…) ouvert sur un autre appareil.
+async function cloudReturn() {
+  const q = new URLSearchParams(location.search), h = location.hash;
+  const clean = () => history.replaceState(history.state, '', cloudRedirect());
+  if (h.startsWith('#drive=')) {
+    clean();
+    if (!cloudOn()) try {
+      const [id, secret] = JSON.parse(atob(h.slice(7).replace(/-/g, '+').replace(/_/g, '/')));
+      if (cloudIdOk(id) && typeof secret === 'string') { CL.cfg = { id, secret: secret.slice(0, 200) }; cloudSaveCfg(); CL.linked = true; }
+    } catch (e) { CL.err = 'Lien de jumelage illisible : rescanne le code affiché sur ton autre appareil.'; }
+    return true;
+  }
+  if (!q.has('state') || !(q.has('code') || q.has('error'))) return false;
+  clean();
+  const auth = lsGet(CLOUD_AUTH_KEY);
+  try { localStorage.removeItem(CLOUD_AUTH_KEY); } catch (e) { /* ignore */ }
+  if (!auth || auth.state !== q.get('state') || Date.now() - auth.at > 1800000 || !CL.cfg) { if (!cloudOn()) CL.err = 'La connexion à Google a pris trop de temps. Recommence.'; return true; }
+  if (q.has('error')) { CL.err = q.get('error') === 'access_denied' ? 'Tu as refusé l\'accès à Google Drive. Rien n\'a été connecté.' : 'Google a refusé la connexion (' + q.get('error').slice(0, 60) + ').'; return true; }
+  try {
+    const j = await cloudTokenReq({ grant_type: 'authorization_code', code: q.get('code'), code_verifier: auth.ver, redirect_uri: cloudRedirect() });
+    if (!String(j.scope || '').split(' ').includes(CLOUD_SCOPE)) throw new Error('Il faut cocher la case Google Drive sur la page Google pour que la sauvegarde fonctionne. Recommence.');
+    if (!j.refresh_token) throw new Error('Google n\'a pas donné d\'accès durable. Recommence.');
+    CL.cfg.rt = j.refresh_token; CL.tok = j.access_token; CL.exp = Date.now() + ((j.expires_in || 3600) - 90) * 1000;
+    cloudSaveCfg(); CL.err = ''; CL.setup = false;
+    CL.meta.md5 = {}; CL.meta.sig = {}; // peut-être un autre compte Google : on relit tout
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch (e) { CL.err = e.message; }
+  return true;
+}
+
+// ---- Accès aux fichiers
+async function driveReq(url, opt, retried) {
+  const tok = await cloudToken(retried);
+  let r;
+  try { r = await fetch(url, { ...opt, headers: { ...(opt && opt.headers), Authorization: 'Bearer ' + tok } }); } catch (e) { throw Object.assign(new Error('hors ligne'), { kind: 'offline' }); }
+  if (r.ok) return r;
+  if (r.status === 401 && !retried) return driveReq(url, opt, true);
+  const j = await r.json().catch(() => ({}));
+  const err = (j && j.error) || {}, why = (err.errors && err.errors[0] && err.errors[0].reason) || '';
+  if (why === 'accessNotConfigured' || err.status === 'PERMISSION_DENIED' && /has not been used|disabled/.test(err.message || '')) throw Object.assign(new Error('L\'API Google Drive n\'est pas activée dans ton projet Google.'), { kind: 'stop', help: 'https://console.cloud.google.com/apis/library/drive.googleapis.com' });
+  if (why === 'storageQuotaExceeded') throw Object.assign(new Error('Ton Google Drive est plein.'), { kind: 'stop' });
+  throw Object.assign(new Error('Google Drive a répondu ' + r.status), { kind: r.status === 401 ? 'auth' : 'retry', http: r.status });
+}
+const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+async function driveList() {
+  const out = [];
+  let page = '';
+  do {
+    const r = await (await driveReq(DRIVE_API + '?' + new URLSearchParams({ q: "appProperties has { key='coachEchecs' and value='1' } and trashed = false", fields: 'nextPageToken,files(id,md5Checksum,createdTime,appProperties)', pageSize: '1000', ...(page ? { pageToken: page } : {}) }), { cache: 'no-store' })).json();
+    out.push(...(r.files || [])); page = r.nextPageToken;
+  } while (page);
+  return out.sort((a, b) => (a.createdTime < b.createdTime ? -1 : a.createdTime > b.createdTime ? 1 : a.id < b.id ? -1 : 1));
+}
+async function driveCreate(meta, blob) {
+  const m = { ...meta, appProperties: { coachEchecs: '1', ...meta.appProperties } };
+  if (!blob) return (await driveReq(DRIVE_API + '?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) })).json();
+  const B = 'coach' + b64u(crypto.getRandomValues(new Uint8Array(12)));
+  const body = new Blob(['--' + B + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(m) + '\r\n--' + B + '\r\nContent-Type: application/gzip\r\n\r\n', blob, '\r\n--' + B + '--']);
+  return (await driveReq(DRIVE_UP + '?uploadType=multipart&fields=id,md5Checksum', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + B }, body })).json();
+}
+
+// ---- Fusion (le résultat ne dépend pas de l'appareil qui la fait)
+const partOf = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return 'g' + String(h % CLOUD_PARTS).padStart(2, '0'); };
+const trKey = tr => (tr ? Object.keys(tr).sort((a, b) => a - b).map(k => k + ':' + normSt(tr[k]).join(',')).join(';') : '');
+const gameSig = g => [g.id, g.upd || 0, g.an ? g.an.at + '/' + g.an.d : 0, g.me || '', trKey(g.tr)].join('|');
+const gameStamp = g => Math.max(g.upd || 0, g.added || 0);
+function mergeTr(a, b) {
+  const o = { ...a };
+  for (const k in b) {
+    if (!o[k]) { o[k] = b[k]; continue; }
+    const x = normSt(o[k]), y = normSt(b[k]);
+    const d = (y[9] || y[7]) - (x[9] || x[7]) || y[2] - x[2] || (y.join() > x.join() ? 1 : -1);
+    if (d > 0) o[k] = b[k];
+  }
+  return Object.keys(o).length ? o : undefined;
+}
+function mergeGame(a, b) {
+  if ((b.upd || 0) > (a.upd || 0) || ((b.upd || 0) === (a.upd || 0) && gameSig(b) > gameSig(a))) [a, b] = [b, a];
+  const o = { ...a };
+  const src = !b.an ? a : !a.an ? b : b.an.at !== a.an.at ? (b.an.at > a.an.at ? b : a) : a._slim ? b : a;
+  o.an = src.an; if (src.fx) o.fx = src.fx; else delete o.fx;
+  o.me = a.me || b.me || null;
+  if (!o.pgn) o.pgn = b.pgn;
+  if (!(a._slim && b._slim)) delete o._slim;
+  const tr = mergeTr(a.tr || {}, b.tr || {});
+  if (tr) o.tr = tr; else delete o.tr;
+  return o;
+}
+function partSig(part) {
+  if (part === 'prog') return cyrb53(JSON.stringify(cloudProg()));
+  const L = [];
+  for (const g of state.games.values()) if (partOf(g.id) === part) L.push(gameSig(g));
+  return cloudSigOf(L, cloudDel(part));
+}
+const cloudSigOf = (L, del) => cyrb53(L.sort().join('\n') + '\n#' + Object.keys(del).sort().map(k => k + ':' + del[k]).join(','));
+const cloudDel = part => Object.fromEntries(Object.entries(CL.meta.del).filter(([id]) => partOf(id) === part));
+function cloudDeleted(id) { CL.meta.del[id] = Date.now(); kvSet('cloud', CL.meta); }
+const sortObj = o => Object.fromEntries(Object.entries(o || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+function cloudProg() { return { app: 'coach-echecs', v: 1, setAt: CL.meta.setAt || (state.settings.names.length ? 1 : 0), settings: sortObj(cleanSettings(state.settings)), rep: sortObj(repSt()), seance: lsGet(SEANCE_KEY) ? sortObj(lsGet(SEANCE_KEY)) : null }; }
+function mergeProg(r) {
+  let changed = false;
+  const mine = cloudProg(), rAt = +r.setAt || 0, rs = sortObj(cleanSettings(r.settings));
+  if (rAt > mine.setAt || (rAt === mine.setAt && JSON.stringify(rs) > JSON.stringify(mine.settings))) { Object.assign(state.settings, rs); CL.meta.setAt = rAt; changed = true; }
+  const S = repSt();
+  let rep = false;
+  for (const id in r.rep || {}) {
+    const y = r.rep[id], x = S[id];
+    if (!/^\w{1,20}$/.test(id) || !Array.isArray(y) || y.length < 4 || y.length > 5 || !y.every(n => typeof n === 'number' && isFinite(n))) continue;
+    if (!x || ((y[4] || 0) - (x[4] || 0) || y[2] - x[2] || (y.join() > x.join() ? 1 : y.join() === x.join() ? 0 : -1)) > 0) { S[id] = y; rep = true; }
+  }
+  if (rep) lsSet(REP_KEY, S);
+  const d = r.seance, l = mine.seance;
+  const okD = d && /^\d{4}-\d\d-\d\d$/.test(d.date) && ['n', 'clean', 'helped', 'fail'].every(k => typeof d[k] === 'number');
+  const sea = okD && (!l || d.date > l.date || (d.date === l.date && JSON.stringify(sortObj(d)) > JSON.stringify(l)));
+  if (sea) lsSet(SEANCE_KEY, { date: d.date, n: d.n, clean: d.clean, helped: d.helped, fail: d.fail });
+  return changed || rep || sea;
+}
+// Renvoie { changed, sig } : sig décrit le contenu distant tel qu'il a été lu.
+function mergePart(part, d) {
+  if (!d || d.app !== 'coach-echecs' || !(d.v <= 1)) throw Object.assign(new Error('Un fichier de sauvegarde sur Drive est illisible ou vient d\'une version plus récente. Recharge l\'appli.'), { kind: 'stop' });
+  if (part === 'prog') { const changed = mergeProg(d); return { changed, sig: cyrb53(JSON.stringify({ app: d.app, v: d.v, setAt: d.setAt, settings: sortObj(d.settings), rep: sortObj(d.rep), seance: d.seance ? sortObj(d.seance) : null })) }; }
+  let changed = false;
+  const rdel = {}, D = CL.meta.del, sigs = [];
+  for (const id in d.del || {}) { const t = +d.del[id]; if (/^g[0-9a-z]{1,20}$/.test(id) && t > 0) { rdel[id] = t; D[id] = Math.max(D[id] || 0, t); } }
+  for (const raw of d.games || []) {
+    if (!validGame(raw)) continue;
+    const g = normGame(raw), loc = state.games.get(g.id);
+    sigs.push(gameSig(g));
+    if (D[g.id] >= gameStamp(g)) continue;
+    const m = loc ? mergeGame(loc, g) : g;
+    if (!loc || loc._slim !== m._slim || gameSig(m) !== gameSig(loc)) { state.games.set(g.id, m); changed = true; }
+  }
+  for (const id in rdel) { const loc = state.games.get(id); if (loc && D[id] >= gameStamp(loc)) { state.games.delete(id); insCache.delete(id); if (state.cur === id) state.cur = null; changed = true; } }
+  return { changed, sig: cloudSigOf(sigs, rdel) };
+}
+
+// ---- Synchronisation
+async function pool(list, n, fn) { const q = list.slice(); await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); })); }
+function cloudSoon(ms) { if (!cloudOn() || !cloudAble) return; clearTimeout(CL.timer); CL.timer = setTimeout(() => { CL.timer = null; cloudSync(); }, ms == null ? 5000 : ms); }
+async function cloudSync() {
+  if (!cloudOn() || !cloudAble) return;
+  if (CL.busy) { CL.again = true; return; }
+  clearTimeout(CL.timer); CL.timer = null;
+  CL.busy = true; CL.again = false; CL.st = 'sync'; CL.prog = ''; cloudRender();
+  try {
+    const files = await driveList();
+    const folder = files.find(f => f.appProperties.part === 'dir');
+    const main = {}; // premier fichier créé pour chaque morceau : les doublons éventuels sont fusionnés puis ignorés
+    for (const f of files) if (f.appProperties.part && f.appProperties.part !== 'dir' && !main[f.appProperties.part]) main[f.appProperties.part] = f;
+    const M = CL.meta, todo = files.filter(f => (f.appProperties.part === 'prog' || /^g\d\d$/.test(f.appProperties.part || '')) && M.md5[f.id] !== f.md5Checksum);
+    let changed = false, done = 0;
+    await pool(todo, 4, async f => {
+      const part = f.appProperties.part;
+      const text = await gunzip(await (await driveReq(DRIVE_API + '/' + f.id + '?alt=media', { cache: 'no-store' })).blob());
+      let d; try { d = JSON.parse(text); } catch (e) { d = null; }
+      const r = mergePart(part, d);
+      if (r.changed) changed = true;
+      M.md5[f.id] = f.md5Checksum;
+      if (main[part] === f) M.sig[part] = r.sig;
+      if (todo.length > 4) { CL.prog = 'réception ' + (++done) + ' / ' + todo.length; cloudRender(); }
+    });
+    if (changed) { await saveLocalNow(); applyNames(false); if (!state.cur) { const f0 = filteredGames(true)[0]; if (f0) state.cur = f0.id; } renderAll(); if (state.view === 'import') renderSettings(); }
+    await kvSet('cloud', M);
+    const slim = new Set([...state.games.values()].filter(g => g._slim).map(g => partOf(g.id)));
+    const parts = ['prog', ...Array.from({ length: CLOUD_PARTS }, (_, i) => 'g' + String(i).padStart(2, '0'))];
+    const up = parts.filter(p => !slim.has(p) && (!main[p] || partSig(p) !== M.sig[p]) && (main[p] || p === 'prog' || state.games.size));
+    let dir = folder && folder.id;
+    if (up.length && !dir) dir = (await driveCreate({ name: 'Coach échecs', mimeType: 'application/vnd.google-apps.folder', appProperties: { part: 'dir' } })).id;
+    done = 0;
+    await pool(up, 4, async p => {
+      if (main[p]) { // un autre appareil vient d'écrire ce morceau ? on le relira d'abord
+        const now = await (await driveReq(DRIVE_API + '/' + main[p].id + '?fields=md5Checksum,trashed', { cache: 'no-store' })).json();
+        if (now.trashed || now.md5Checksum !== M.md5[main[p].id]) { CL.again = true; return; }
+      }
+      const sig = partSig(p);
+      const data = p === 'prog' ? cloudProg() : { app: 'coach-echecs', v: 1, games: [...state.games.values()].filter(g => partOf(g.id) === p), del: cloudDel(p) };
+      const blob = await gz(JSON.stringify(data));
+      const r = main[p] ? await (await driveReq(DRIVE_UP + '/' + main[p].id + '?uploadType=media&fields=id,md5Checksum', { method: 'PATCH', headers: { 'Content-Type': 'application/gzip' }, body: blob })).json()
+        : await driveCreate({ name: p === 'prog' ? 'progression.json.gz' : 'parties-' + p.slice(1) + '.json.gz', parents: [dir], appProperties: { part: p } }, blob);
+      M.md5[r.id] = r.md5Checksum; M.sig[p] = sig;
+      if (up.length > 4) { CL.prog = 'envoi ' + (++done) + ' / ' + up.length; cloudRender(); }
+    });
+    CL.st = 'ok'; CL.err = ''; CL.help = ''; CL.fails = 0; M.at = CL.at = Date.now();
+    await kvSet('cloud', M);
+  } catch (e) {
+    CL.st = e.kind === 'offline' ? 'offline' : e.kind === 'auth' ? 'reauth' : 'error';
+    CL.err = e.kind === 'offline' ? '' : String(e.message || e).slice(0, 200); CL.help = e.help || '';
+    CL.again = false; kvSet('cloud', CL.meta);
+    if (e.kind === 'retry' || !e.kind || e.kind === 'offline') { CL.fails++; cloudSoon(Math.min(600000, 15000 * 2 ** Math.min(6, CL.fails))); }
+  }
+  CL.busy = false; CL.prog = '';
+  cloudRender(); renderBanners();
+  if (CL.first) { CL.first = false; queueUnanalyzed([...state.games.keys()]); }
+  if (CL.again) cloudSoon(1500);
+}
+async function cloudStart() {
+  if (!cloudAble) return;
+  const c = lsGet(CLOUD_KEY);
+  if (c && cloudIdOk(c.id || '') && c.secret) CL.cfg = c;
+  const m = await kvGet('cloud');
+  if (m && m.md5) { CL.meta = { md5: m.md5, sig: m.sig || {}, del: m.del || {}, setAt: +m.setAt || 0 }; CL.at = m.at || 0; }
+  CL.later = !!(await kvGet('driveLater'));
+  const back = await cloudReturn();
+  if (back) setView('import');
+  if (cloudOn()) cloudSync();
+  cloudRender(); renderBanners();
+  if (back) { renderDrive(); $('driveBox').scrollIntoView({ block: 'start' }); }
+}
+document.addEventListener('input', e => { const i = e.target.id; if (i === 'drId' || i === 'drSecret') CL.cfg = { id: $('drId').value.trim(), secret: $('drSecret').value.trim() }; });
+document.addEventListener('visibilitychange', () => { if (!cloudOn()) return; if (document.hidden) { if (lsTimer) saveLocalNow(); if (CL.timer) cloudSync(); } else if (Date.now() - CL.at > 20000) cloudSync(); });
+addEventListener('online', () => cloudSoon(500));
+setInterval(() => { if (!document.hidden && cloudOn() && CL.st === 'ok' && !CL.timer && Date.now() - CL.at > 170000) cloudSync(); }, 60000);
+
+// ---- Affichage
+const CLOUD_LINKS = { project: 'https://console.cloud.google.com/projectcreate', api: 'https://console.cloud.google.com/apis/library/drive.googleapis.com', brand: 'https://console.cloud.google.com/auth/overview', audience: 'https://console.cloud.google.com/auth/audience', client: 'https://console.cloud.google.com/auth/clients/create' };
+function cloudChip() {
+  if (!cloudAble) return null;
+  if (!cloudOn()) return null;
+  return { ok: ['ok', 'Drive : à jour'], sync: ['warn', 'Drive : ' + (CL.prog || 'synchro…')], offline: ['off', 'Drive : hors ligne'], reauth: ['warn', 'Drive : à reconnecter'], error: ['warn', 'Drive : erreur'] }[CL.st] || ['off', 'Drive'];
+}
+function renderDrive() {
+  const el = $('driveBox'); if (!el) return;
+  el.classList.toggle('hide', !cloudAble);
+  if (!cloudAble) return;
+  const a = document.activeElement;
+  if (a && (a.id === 'drId' || a.id === 'drSecret')) return; // ne pas effacer une saisie en cours
+  const L = (k, t) => '<a href="' + CLOUD_LINKS[k] + '" target="_blank" rel="noopener">' + t + '</a>';
+  let h = '<h2>Téléphone et ordinateur : Google Drive</h2>';
+  if (cloudOn()) {
+    const n = state.games.size;
+    h += '<p style="margin:0">' + ({ ok: '<b class="okc">✓ Synchronisé.</b> ', sync: '<b>Synchronisation en cours' + (CL.prog ? ' : ' + esc(CL.prog) : '') + '…</b> ', offline: '<b>Hors ligne.</b> Tu peux continuer : tout partira au retour du réseau. ', reauth: '<b class="warnc">À reconnecter.</b> ', error: '<b class="warnc">La synchro a échoué.</b> ' }[CL.st] || '') + n + ' ' + pl(n, 'partie') + ', tes exercices et tes ouvertures sont copiés automatiquement dans le dossier « Coach échecs » de ton Drive.' + (CL.at ? ' <span class="mute">Dernière synchro : ' + esc(new Date(CL.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '.</span>' : '') + '</p>';
+    if (CL.err) h += '<p class="msg err" style="margin:0">' + esc(CL.err) + (CL.help ? ' <a href="' + esc(CL.help) + '" target="_blank" rel="noopener">L\'activer</a>, attends une minute, puis synchronise.' : '') + '</p>';
+    h += '<div class="row">' + (CL.st === 'reauth' ? '<button class="btn pri" data-act="drLogin">Se reconnecter à Google</button>' : '<button class="btn" data-act="drSync"' + (CL.busy ? ' disabled' : '') + '>Synchroniser</button>') + '<button class="btn' + (CL.st === 'reauth' ? '' : ' pri') + '" data-act="drQr">' + (CL.qr ? 'Masquer le code' : 'Ajouter un autre appareil') + '</button><button class="btn" data-act="drOff">Déconnecter</button></div>';
+    if (CL.qr) h += '<div class="qrbox"><div class="qr">' + CL.qr + '</div><div><p style="margin:0"><b>Scanne ce code avec l\'appareil photo du téléphone</b>, ouvre le lien, puis appuie sur « Se connecter à Google » avec le même compte.</p><p class="small mute">Ce code contient ton code secret Google : ne le partage pas. À lui seul il ne donne pas accès à ton Drive, il faut aussi ton compte.</p><button class="btn sm" data-act="drCopy">Copier le lien</button> <span class="small" id="drMsg" aria-live="polite"></span></div></div>';
+  } else {
+    if (CL.err) h += '<p class="msg err" style="margin:0">' + esc(CL.err) + '</p>';
+    if (CL.linked && CL.cfg) h += '<p style="margin:0">Cet appareil est prêt. Connecte-toi avec le même compte Google que sur ton autre appareil : tes parties et ta progression arrivent toutes seules.</p><div class="row"><button class="btn pri" data-act="drLogin">Se connecter à Google</button></div>';
+    else if (!CL.setup) h += '<p style="margin:0">Garde les mêmes parties et la même progression sur tous tes appareils, avec une copie automatique dans ton propre Google Drive. L\'appli ne voit que les fichiers qu\'elle y crée.</p><div class="row"><button class="btn pri" data-act="drSetup">Connecter Google Drive</button></div><p class="small mute" style="margin:0">Déjà connecté sur un autre appareil ? Là-bas, appuie sur « Ajouter un autre appareil » et scanne le code avec celui-ci.</p>';
+    else h += '<p style="margin:0">À faire une seule fois, sur ordinateur, avec ton compte Google personnel. Compte environ 5 minutes. C\'est gratuit, sans carte bancaire.</p><ol class="steps">'
+      + '<li>' + L('project', 'Crée un projet Google') + ', nomme-le « Coach echecs », puis vérifie qu\'il est bien sélectionné en haut de la page.</li>'
+      + '<li>Ouvre ' + L('api', 'Google Drive API') + ' et clique « Activer ».</li>'
+      + '<li>Ouvre ' + L('brand', 'Google Auth Platform') + ', clique « Commencer » : nom « Coach echecs », ton e-mail, audience « Externe », puis « Créer ».</li>'
+      + '<li>Dans ' + L('audience', 'Audience') + ', clique « Publier l\'application ». Sans ça, Google te déconnecte tous les 7 jours.</li>'
+      + '<li>' + L('client', 'Crée un client OAuth') + ' de type « Application Web ». Dans « URI de redirection autorisés », colle <code>' + esc(cloudRedirect()) + '</code> <button class="btn sm" data-act="drCopyUri">Copier</button></li>'
+      + '<li>Google affiche deux codes. Colle-les ici tout de suite : le code secret n\'est montré qu\'une fois.</li></ol>'
+      + '<div class="field"><label for="drId">ID client</label><input type="text" id="drId" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com" value="' + esc((CL.cfg && CL.cfg.id) || '') + '"></div>'
+      + '<div class="field"><label for="drSecret">Code secret du client</label><input type="password" id="drSecret" autocomplete="off" spellcheck="false" placeholder="GOCSPX-…" value="' + esc((CL.cfg && CL.cfg.secret) || '') + '"></div>'
+      + '<div class="row"><button class="btn pri" data-act="drSave">Se connecter à Google</button></div>';
+  }
+  el.innerHTML = h;
+}
+const cloudLink = () => cloudRedirect() + '#drive=' + b64u(new TextEncoder().encode(JSON.stringify([CL.cfg.id, CL.cfg.secret])));
+async function copyTo(text, id, t) { let ok = true; try { await navigator.clipboard.writeText(text); } catch (e) { ok = false; } if (id && $(id)) $(id).textContent = ok ? 'Lien copié.' : 'Copie impossible : scanne le code.'; else if (t) t.textContent = ok ? 'Copié ✓' : 'Sélectionne-le à la main'; }
+document.addEventListener('click', async ev => {
+  const t = ev.target.closest('[data-act^="dr"]'); if (!t) return;
+  const a = t.dataset.act;
+  if (a === 'drSetup') { CL.setup = true; CL.err = ''; if (state.view !== 'import') setView('import'); renderDrive(); $('driveBox').scrollIntoView({ block: 'start' }); }
+  else if (a === 'drGo') { setView('import'); $('driveBox').scrollIntoView({ block: 'start' }); }
+  else if (a === 'drLater') { CL.later = true; kvSet('driveLater', 1); renderBanners(); }
+  else if (a === 'drSave') {
+    const id = $('drId').value.trim(), secret = $('drSecret').value.trim();
+    CL.cfg = { id, secret };
+    CL.err = !cloudIdOk(id) ? 'L\'ID client doit se terminer par .apps.googleusercontent.com' : secret.length < 10 ? 'Colle aussi le code secret du client.' : '';
+    if (CL.err) { renderDrive(); return; }
+    cloudSaveCfg(); cloudLogin();
+  } else if (a === 'drLogin') cloudLogin();
+  else if (a === 'drSync') cloudSync();
+  else if (a === 'drCopy') copyTo(cloudLink(), 'drMsg');
+  else if (a === 'drCopyUri') copyTo(cloudRedirect(), null, t);
+  else if (a === 'drQr') {
+    if (CL.qr) { CL.qr = ''; renderDrive(); return; }
+    try { const { default: qrcode } = await import('./qrcode.js'); const q = qrcode(0, 'M'); q.addData(cloudLink()); q.make(); CL.qr = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); } catch (e) { CL.err = 'Impossible d\'afficher le code : vérifie ta connexion.'; }
+    renderDrive();
+  } else if (a === 'drOff') {
+    // On oublie l'accès sur cet appareil. Les parties restent ici et sur Drive ; les autres appareils restent connectés.
+    CL.cfg = { id: CL.cfg.id, secret: CL.cfg.secret }; CL.linked = true; CL.tok = null; CL.st = 'off'; CL.qr = ''; CL.err = ''; clearTimeout(CL.timer); CL.timer = null; cloudSaveCfg(); cloudRender(); renderBanners();
+  }
+});
+
+// ---------------- Appli installable (hors version Claude)
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderStatus(); renderInstall(); });
+addEventListener('appinstalled', () => { installEvt = null; renderStatus(); renderInstall(); });
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isPhone = () => matchMedia('(max-width:700px)').matches;
+function renderInstall() {
+  const el = $('installBox'); if (!el) return;
+  const show = !inClaude && !standalone() && (installEvt || isPhone());
+  el.classList.toggle('hide', !show);
+  if (!show) return;
+  const ios = /iPhone|iPad/.test(navigator.userAgent);
+  el.innerHTML = '<h2>Installer l\'appli</h2><p style="margin:0">Une icône sur ton écran d\'accueil, en plein écran, utilisable sans réseau.</p>' + (installEvt ? '<div class="row"><button class="btn pri" id="pwaInst">Installer</button></div>' : '<p class="small mute" style="margin:0">' + (ios ? 'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu ⋮, puis « Ajouter à l\'écran d\'accueil » ou « Installer l\'application ».') + '</p>');
+}
+document.addEventListener('click', async e => { if (!e.target.closest('#pwaInst') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); await ev.userChoice.catch(() => {}); renderStatus(); renderInstall(); });
+if (!inClaude) {
+  for (const [rel, href] of [['manifest', './manifest.webmanifest'], ['apple-touch-icon', './icon-192.png']]) { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); }
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => { /* appli utilisable en ligne quand même */ });
+}
+// Bouton retour du téléphone : revient à l'écran précédent au lieu de quitter l'appli.
+function navPush() { if (!inClaude && isPhone()) history.pushState({ v: state.view, list: state.mlist }, ''); }
+function setList(on) { state.mlist = on; document.body.classList.toggle('mlist', on); }
+addEventListener('popstate', e => { if (inClaude || !e.state || !e.state.v) return; setList(!!e.state.list); setView(e.state.v); });
 
 // ---------------- Rendu : import et sauvegarde
 function renderSettings() {
@@ -3690,7 +4087,8 @@ function renderLayers() {
   const L = [];
   const dbTxt = { ok: ['ok', 'Ton compte Claude', 'Toutes tes parties et analyses sont enregistrées dans la base de l\'appli, liée à ton compte : tu les retrouves sur n\'importe quel appareil.'], wait: ['warn', 'Ton compte Claude', 'Connexion en cours…'], slow: ['warn', 'Ton compte Claude', 'La base ne répond pas encore. Tes parties restent gardées dans ce navigateur en attendant.'], off: ['', 'Ton compte Claude', 'Indisponible dans cette fenêtre (ouvre la page depuis claude.ai, connecté). Tes parties restent dans ce navigateur.'], ro: ['warn', 'Ton compte Claude', 'Lecture seule : seul le propriétaire de la page peut enregistrer des parties.'], full: ['warn', 'Ton compte Claude', 'Base pleine : supprime des parties ou exporte-les.'] }[state.dbState];
   if (inClaude) L.push(dbTxt);
-  else L.push([state.store ? 'ok' : 'warn', 'Ce navigateur', state.store ? 'Tes parties et analyses sont enregistrées dans ce navigateur, sur ce PC. Elles restent tant que tu n\'effaces pas les données du site.' : 'Le stockage du navigateur est indisponible (navigation privée ?) : garde une sauvegarde fichier.']);
+  else L.push([state.store ? 'ok' : 'warn', 'Ce navigateur', state.store ? 'Tes parties et analyses sont enregistrées dans ce navigateur, sur cet appareil. Elles restent tant que tu n\'effaces pas les données du site.' : 'Le stockage du navigateur est indisponible (navigation privée ?) : garde une sauvegarde fichier.']);
+  if (cloudOn()) L.push([CL.st === 'ok' || CL.st === 'sync' ? 'ok' : 'warn', 'Ton Google Drive (automatique)', 'Dossier « Coach échecs », partagé entre tes appareils.' + (CL.at ? ' Dernière synchro : ' + new Date(CL.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.' : '')]);
   if (state.file.on) L.push([state.file.err ? 'warn' : 'ok', 'Fichier sur ton ordinateur (automatique)', state.file.err ? 'Erreur d\'écriture : ' + state.file.err : (state.file.mode === 'fsa' ? 'Copie à chaque changement dans le fichier « ' + (state.file.path || '') + ' ».' : 'Copie à chaque changement dans ' + (state.file.path || 'Documents/Coach-echecs') + ' (parties.json + parties.pgn).') + (state.file.at ? ' Dernière écriture : ' + new Date(state.file.at).toLocaleTimeString('fr-FR') + '.' : '')]);
   else if (state.desk && state.desk.fs) L.push(['warn', 'Fichier sur ton ordinateur', state.file.state === 'unavailable' ? 'L\'accès aux fichiers n\'est pas disponible dans cette app. Utilise les téléchargements.' : 'À activer : clique « Activer » dans la bannière en haut.']);
   else if (FSA) L.push(['warn', 'Fichier sur ton ordinateur', state.file.state === 'resume' ? 'En pause : clique « Reprendre » dans la bannière en haut.' : 'Pas encore choisi : « Choisir le fichier de sauvegarde » ci-dessous. Ensuite, la copie est automatique.']);
@@ -3877,12 +4275,12 @@ function repFinish() {
   const C = O.cur; C.status = 'done';
   const S = repSt(), st = S[C.L.id] || [0, 0, 0, 0];
   // Une ligne ne progresse que si elle était à revoir (répétition espacée). Rejouée en avance, elle ne monte pas ; une erreur la fait toujours redescendre.
-  if (C.practice && !C.errs) S[C.L.id] = [st[0], st[1], st[2] + 1, st[3] + 1];
+  if (C.practice && !C.errs) S[C.L.id] = [st[0], st[1], st[2] + 1, st[3] + 1, Date.now()];
   else {
     const box = C.errs || C.learn ? 0 : Math.min(SR_DAYS.length - 1, st[0] + 1);
-    S[C.L.id] = [box, Date.now() + (C.learn ? 0.75 : C.errs ? 0.5 : SR_DAYS[box] || 1) * 86400000, st[2] + 1, st[3] + (C.errs || C.learn ? 0 : 1)];
+    S[C.L.id] = [box, Date.now() + (C.learn ? 0.75 : C.errs ? 0.5 : SR_DAYS[box] || 1) * 86400000, st[2] + 1, st[3] + (C.errs || C.learn ? 0 : 1), Date.now()];
   }
-  lsSet(REP_KEY, S);
+  lsSet(REP_KEY, S); cloudSoon();
   if (O.done) O.done.res.push({ L: C.L, errs: C.errs, learn: C.learn });
   sfx(C.errs && !C.learn ? 'move' : 'correct');
   renderOpen();
@@ -3917,6 +4315,7 @@ function repCard() {
 }
 function renderOpen() {
   const el = $('v-open'); if (!el) return;
+  if (state.view === 'open') document.body.classList.toggle('solo', !!O.cur);
   if (O.cur) {
     if (!$('oboard')) {
       el.innerHTML = '<div class="tstage ostage"><div class="tbcol"><div></div><div><div class="board" id="oboard"></div><p class="small mute tlegend">Clique ou glisse une pièce pour jouer.</p></div></div><div class="mcard tcard" id="ocard" aria-live="polite"></div></div>';
@@ -3983,7 +4382,8 @@ function setView(v) {
   if (v === 'train') renderTrain();
   if (v === 'open') renderOpen();
   if (v === 'games') { renderList(); renderViewer(); }
-  if (v === 'import') { renderSettings(); renderLayers(); renderLastGame(); renderIa(); }
+  if (v === 'import') { renderSettings(); renderLayers(); renderLastGame(); renderIa(); renderDrive(); renderInstall(); }
+  document.body.classList.toggle('solo', (v === 'train' && !!T.cur) || (v === 'open' && !!O.cur));
 }
 function renderAll() {
   renderStatus(); renderBanners(); renderCadBar();
@@ -4014,13 +4414,14 @@ document.addEventListener('change', e => { if (e.target && e.target.id === 'tliv
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('button,[data-goto]');
   if (!t) return;
-  if (t.dataset.view) { setView(t.dataset.view); return; }
+  if (t.dataset.view) { setList(t.dataset.view === 'games'); if (t.dataset.view !== state.view || t.dataset.view === 'games') { setView(t.dataset.view); navPush(); } scrollTo(0, 0); return; }
+  if (t.dataset.act === 'backList') { setList(true); navPush(); scrollTo(0, 0); return; }
   if (t.dataset.smode) { lsSet(MODE_KEY, t.dataset.smode); renderToday(); return; }
   if (t.dataset.period) { state.period = t.dataset.period; renderHabits(); return; }
   if (t.dataset.bots) { state.inclBots = !state.inclBots; if (state.view === 'train') renderTrain(); else renderHabits(); return; }
   if (t.dataset.cat) { state.filter = { cat: t.dataset.cat, key: t.dataset.key || null }; renderCadBar(); if (state.view === 'habits') renderHabits(); else if (state.view === 'train') { if (!T.cur) renderTrain(); } else renderList(); return; }
-  if (t.classList.contains('gi')) { selectGame(t.dataset.id); return; }
-  if (t.dataset.goto) { setView('games'); selectGame(t.dataset.goto); if (+t.dataset.ply) { exitVar(); state.ply = +t.dataset.ply; renderPly(); } return; }
+  if (t.classList.contains('gi')) { selectGame(t.dataset.id); if (isPhone()) { setList(false); navPush(); scrollTo(0, 0); } return; }
+  if (t.dataset.goto) { setList(false); setView('games'); navPush(); selectGame(t.dataset.goto); if (+t.dataset.ply) { exitVar(); state.ply = +t.dataset.ply; renderPly(); } return; }
   if (t.dataset.ply != null && (t.classList.contains('mv') || t.classList.contains('moment'))) { exitVar(); state.ply = +t.dataset.ply; renderPly(); return; }
   if (t.classList.contains('lm') && t.dataset.line != null) { playLine(+t.dataset.line, +t.dataset.i); return; }
   if (t.classList.contains('lm') && t.dataset.vi != null) { if (state.var) { state.var.idx = +t.dataset.vi; state.sel = null; renderPly(); } return; }
@@ -4036,7 +4437,7 @@ document.addEventListener('click', async ev => {
     const r = importText(text);
     if (r.added.length) {
       $('pgnIn').value = '';
-      if (state.settings.autoBackup && (state.dl || !inClaude) && !state.file.on) saveDownload('coach-echecs-sauvegarde-' + todayStr() + '.json', backupJson(), 'dlMsg');
+      if (state.settings.autoBackup && (state.dl || !inClaude) && !state.file.on && !cloudOn()) saveDownload('coach-echecs-sauvegarde-' + todayStr() + '.json', backupJson(), 'dlMsg');
     }
     afterImport(r);
     return;
@@ -4125,12 +4526,15 @@ if (firstId) state.cur = firstId.id;
 renderAll();
 if (state.cur) selectGame(state.cur);
 if ([...state.games.values()].some(g => g.an && g.me)) setView('today');
+if (!inClaude) history.replaceState({ v: state.view, list: state.view === 'games' }, '');
+setList(state.view === 'games');
 connectDb();
 connectDesktop();
 connectFsa();
+await cloudStart().catch(e => { CL.err = String((e && e.message) || e).slice(0, 200); });
 fetch('./openings.json').then(r => (r.ok ? r.json() : null)).then(d => { if (d) setOpenings(d); }).catch(() => { /* noms d'ouverture ECO seulement */ }).finally(() => { state.openingsReady = true; renderAll(); });
 (async () => { try { state.dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null; } catch (e) { state.dl = null; } renderStatus(); renderLayers(); })();
-queueUnanalyzed([...state.games.keys()]);
+if (!cloudOn()) queueUnanalyzed([...state.games.keys()]);
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#pgnIn').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
