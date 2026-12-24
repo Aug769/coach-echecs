@@ -1963,6 +1963,7 @@ function renderProgress() {
 function renderBanners() {
   const b = [];
   if (state.impNote) b.push('<div class="banner"><p><b>Import terminé.</b> ' + esc(state.impNote) + '</p><button class="btn sm" data-act="closeImp">OK</button></div>');
+  if (state.linkNote) b.push('<div class="banner"><p>' + esc(state.linkNote) + '</p><button class="btn sm" data-act="closeLink">OK</button></div>');
   if (state.engineErr) b.push('<div class="banner"><p>' + esc(state.engineErr) + '. Vérifie ta connexion puis relance l\'analyse.</p><button class="btn sm" data-act="clearErr">OK</button></div>');
   if (state.desk && state.desk.fs && !state.file.on) {
     if (state.file.state === 'prompt') b.push('<div class="banner"><p><b>Sauvegarde automatique dans un fichier.</b> Autorise l\'app à écrire dans <code>Documents/Coach-echecs</code> : tes parties y seront copiées à chaque changement (parties.json et parties.pgn).</p><button class="btn pri sm" data-act="enableFile">Activer</button></div>');
@@ -4067,6 +4068,28 @@ document.addEventListener('click', async ev => {
   }
 });
 
+// ---------------- Liens directs du widget et des raccourcis Android : #go=seance, #go=open, #pos=<partie>.<coup>
+async function openDirect() {
+  const m = location.hash.match(/^#(go|pos)=([\w.]{1,40})$/);
+  if (!m) return;
+  history.replaceState(history.state, '', cloudRedirect());
+  state.linkNote = ''; setList(false);
+  for (let i = 0; i < 100 && !state.openingsReady; i++) await wait(100);
+  if (m[1] === 'pos') {
+    const [gid, k] = m[2].split('.'), g = state.games.get(gid);
+    if (g && g.an && +k >= 0 && +k < g.moves.length) { T.done = false; T.nextSession = null; setView('train'); navPush(); startSeries([posItem(g, +k)]); scrollTo(0, 0); return; }
+    state.linkNote = 'Cette position vient d\'une partie qui n\'est pas encore sur cet appareil. Restaure ta sauvegarde ou connecte Google Drive ici, dans Chrome.';
+    setView(state.games.size ? 'today' : 'import'); renderBanners(); return;
+  }
+  if (m[2] === 'open') { setView('open'); navPush(); return; }
+  if (m[2] !== 'seance') return;
+  T.plan = null; T.cur = null; setView('today');
+  if (![...state.games.values()].some(g => g.an && g.me)) return;
+  for (let i = 0; i < 300 && !T.plan && state.view === 'today'; i++) await wait(100);
+  if (state.view === 'today' && T.plan && T.plan.list.length) startSeance();
+}
+addEventListener('hashchange', openDirect);
+
 // ---------------- Appli installable (hors version Claude)
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderStatus(); renderInstall(); });
@@ -4078,8 +4101,8 @@ function renderInstall() {
   const show = !inClaude && !standalone() && (installEvt || isPhone());
   el.classList.toggle('hide', !show);
   if (!show) return;
-  const ios = /iPhone|iPad/.test(navigator.userAgent);
-  el.innerHTML = '<h2>Installer l\'appli</h2><p style="margin:0">Une icône sur ton écran d\'accueil, en plein écran, utilisable sans réseau.</p>' + (installEvt ? '<div class="row"><button class="btn pri" id="pwaInst">Installer</button></div>' : '<p class="small mute" style="margin:0">' + (ios ? 'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu ⋮, puis « Ajouter à l\'écran d\'accueil » ou « Installer l\'application ».') + '</p>');
+  const ios = /iPhone|iPad/.test(navigator.userAgent), ddg = /DuckDuckGo|Ddg\//i.test(navigator.userAgent);
+  el.innerHTML = '<h2>Installer l\'appli</h2><p style="margin:0">Une icône sur ton écran d\'accueil, en plein écran, utilisable sans réseau.</p>' + (installEvt ? '<div class="row"><button class="btn pri" id="pwaInst">Installer</button></div>' : '<p class="small mute" style="margin:0">' + (ddg ? 'DuckDuckGo ne sait pas installer d\'appli : ouvre cette page dans Chrome. Tes parties n\'y sont pas encore : relie Google Drive dans les deux, ou télécharge ta sauvegarde ici et ouvre-la là-bas.' : ios ? 'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu ⋮, puis « Ajouter à l\'écran d\'accueil » ou « Installer l\'application ».') + '</p>');
 }
 document.addEventListener('click', async e => { if (!e.target.closest('#pwaInst') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); await ev.userChoice.catch(() => {}); renderStatus(); renderInstall(); });
 if (!inClaude) {
@@ -4467,6 +4490,7 @@ document.addEventListener('click', async ev => {
   else if (a === 'redoFails') { const L = (T.results || []).filter(r => r.res !== 'clean').map(r => ({ ...r.x, requeued: true })); if (L.length) { T.nextSession = T.session ? { ...T.session, id: Date.now(), saved: true } : null; T.done = false; startSeries(L); } }
   else if (a === 'iaTest') iaTest();
   else if (a === 'goImport') setView('import');
+  else if (a === 'closeLink') { state.linkNote = ''; renderBanners(); }
   else if (a === 'closeImp') { state.impNote = null; renderBanners(); }
   else if (a === 'first') { exitVar(); state.ply = 0; renderPly(); }
   else if (a === 'prev') navStep(-1);
@@ -4550,6 +4574,7 @@ await cloudStart().catch(e => { CL.err = String((e && e.message) || e).slice(0, 
 fetch('./openings.json').then(r => (r.ok ? r.json() : null)).then(d => { if (d) setOpenings(d); }).catch(() => { /* noms d'ouverture ECO seulement */ }).finally(() => { state.openingsReady = true; renderAll(); });
 (async () => { try { state.dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null; } catch (e) { state.dl = null; } renderStatus(); renderLayers(); })();
 if (!cloudOn()) queueUnanalyzed([...state.games.keys()]);
+if (!inClaude) openDirect();
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#pgnIn').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
