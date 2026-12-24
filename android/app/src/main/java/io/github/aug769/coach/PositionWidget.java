@@ -63,7 +63,7 @@ public class PositionWidget extends AppWidgetProvider {
         PendingIntent go = open(c, 3, "");
         JSONObject st = status(c);
         int due = st.optInt("due", 0);
-        v.setTextViewText(R.id.seance, LocalDate.now().toString().equals(st.optString("done")) ? "Séance faite ✓" : "Séance ▸");
+        v.setTextViewText(R.id.seance, LocalDate.now().toString().equals(st.optString("done")) ? "Faite ✓" : "Séance ▸");
         List<String> all = load(c, st);
         if (!all.isEmpty()) {
             long n = LocalDate.now().toEpochDay() + c.getSharedPreferences("w", 0).getInt("skip", 0);
