@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Coach échecs</string>
+    <string name="widget_name">Position du jour</string>
+    <string name="widget_desc">Une erreur tirée de tes parties, à corriger chaque jour</string>
+    <string name="s_seance">Séance du jour</string>
+    <string name="s_open">Ouvertures</string>
+    <string name="s_widget">Ajouter le widget</string>
+    <string name="next">Autre ▸</string>
+    <string name="seance">Séance</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://aug769.github.io\"}}]</string>
+    <color name="wood">#2A1D14</color>
+</resources>

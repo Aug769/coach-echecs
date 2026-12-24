@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="seance" android:shortcutShortLabel="@string/s_seance" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:data="https://aug769.github.io/coach-echecs/#go=seance" android:targetPackage="io.github.aug769.coach" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="open" android:shortcutShortLabel="@string/s_open" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:data="https://aug769.github.io/coach-echecs/#go=open" android:targetPackage="io.github.aug769.coach" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="widget" android:shortcutShortLabel="@string/s_widget" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.aug769.coach" android:targetClass="io.github.aug769.coach.AddWidget" />
+    </shortcut>
+</shortcuts>
