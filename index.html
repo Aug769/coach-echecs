@@ -1372,6 +1372,8 @@ function moveLabel(k, startTurn) { const off = startTurn === 'b' ? 1 : 0; const 
 // ---------------- État
 // Hors de Claude (page hébergée ailleurs) : pas de compte, stockage navigateur + fichier choisi sur le PC.
 const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+// Pont de l'appli Android (dossier android/ de la branche android-apk) : connexion Google, fichiers, widget.
+const APP = !inClaude && window.CoachApp ? window.CoachApp : null;
 const FSA = !inClaude && typeof window.showSaveFilePicker === 'function';
 // Map qui note les parties modifiées, pour n'écrire que celles-là dans le stockage du navigateur.
 class TrackedMap extends Map {
@@ -1503,7 +1505,7 @@ function saveLocalLS() {
   try { localStorage.setItem(LS_KEY, JSON.stringify({ ...base, games: games.map(slimGame) })); state.lsSlim = true; } catch (e) { try { localStorage.removeItem(LS_KEY); } catch (e2) { /* indisponible */ } state.lsSlim = null; }
   state.store = 'ls';
 }
-addEventListener('pagehide', () => { if (lsTimer) saveLocalNow(); });
+addEventListener('pagehide', () => { if (lsTimer || state.games.dirty.size) saveLocalNow(); });
 async function loadLocal() {
   // 1) IndexedDB ; 2) ancienne copie localStorage (migrée vers IndexedDB au prochain enregistrement)
   let fromIdb = false;
@@ -1759,6 +1761,7 @@ function drawIcon() {
   return c.toDataURL('image/png');
 }
 async function saveDownload(filename, data, msgId) {
+  if (APP) { APP.saveFile(filename, data); flash(msgId, 'Choisis où enregistrer ' + filename + '.', 'ok'); return true; }
   if (!state.dl && !inClaude) {
     try {
       const url = URL.createObjectURL(new Blob([data], { type: /\.json$/.test(filename) ? 'application/json' : 'text/plain' }));
@@ -2723,12 +2726,13 @@ function ensureFacts(el, games, viewName, head, again) {
   if (todo.length <= 25) return true;
   const job = ++factsJob;
   el.innerHTML = head + '<div class="hhead"><h1>Préparation de tes parties…</h1><p id="fProg">0 / ' + todo.length + ' parties</p><p class="note">Ce calcul n\'a lieu qu\'une fois : le résultat est rangé avec tes parties.</p></div>';
-  let i = 0;
+  let i = 0, saved = 0;
   const step = () => {
     if (job !== factsJob || state.view !== viewName) return;
     const t0 = performance.now();
     while (i < todo.length && performance.now() - t0 < 40) getFacts(todo[i++]);
     const pr = $('fProg'); if (pr) pr.textContent = i + ' / ' + todo.length + ' parties';
+    if (i - saved >= 100 || i >= todo.length) { saved = i; saveLocalNow(); } // rangé au fur et à mesure : fermer l'appli ne fait rien perdre
     if (i < todo.length) setTimeout(step, 0); else again();
   };
   setTimeout(step, 0);
@@ -3668,7 +3672,7 @@ function renderToday() {
   const S = seancePlan(rep, trainPool(games), mode);
   const h1 = rep.habits[0] || null;
   const goal = weekGoal(games, S.h1 || h1);
-  T.plan = S;
+  T.plan = S; widgetSoon();
   const modeBar = '<div class="row" role="group" aria-label="Mode de la séance"><button class="cad" data-smode="deep" aria-pressed="' + (mode === 'deep') + '">Approfondir mon point faible</button><button class="cad" data-smode="vary" aria-pressed="' + (mode === 'vary') + '">Varier chaque jour</button></div>';
   let h = modeBar + '<div class="hhead"><span class="small mute" style="font-weight:700;letter-spacing:.06em">TA SÉANCE DU JOUR · ' + (mode === 'vary' && S.theme ? 'THÈME DU JOUR' : 'PRIORITÉ N°1') + '</span><h1>' + (mode === 'vary' && S.theme ? esc(S.theme) : h1 ? esc(h1.title) : 'Rien d\'alarmant : on entretient') + '</h1>' + (h1 ? '<p>' + (mode === 'vary' ? 'Ta priorité n°1 reste au programme : ' + esc(h1.title.charAt(0).toLowerCase() + h1.title.slice(1)) + '.' : esc(h1.stat) + (h1.trend && TREND_TXT[h1.trend] ? ' · ' + esc(TREND_TXT[h1.trend]) : '')) + '</p>' : '') + '</div>';
   // Mot du coach
@@ -3724,7 +3728,7 @@ function seanceDone() {
   if (!sess.saved) {
     sess.saved = true;
     const c = { clean: 0, helped: 0, fail: 0 }; for (const r of res) c[r.res]++;
-    lsSet(SEANCE_KEY, { date: todayStr(), n: res.length, ...c }); cloudSoon();
+    lsSet(SEANCE_KEY, { date: todayStr(), n: res.length, ...c }); cloudSoon(); widgetSoon();
   }
   if (!iaReady()) return '';
   const key = 'd|' + sess.id;
@@ -3755,11 +3759,12 @@ function cloudRender() { renderStatus(); if (state.view === 'import') { renderDr
 // ---- Connexion
 async function cloudLogin() {
   const rnd = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
-  const auth = { state: rnd(), ver: rnd(), at: Date.now() };
+  const auth = { state: (APP ? 'apk.' : '') + rnd(), ver: rnd(), at: Date.now() };
   lsSet(CLOUD_AUTH_KEY, auth);
   const ch = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(auth.ver))));
   if (state.games.dirty.size) await saveLocalNow();
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CL.cfg.id, redirect_uri: cloudRedirect(), response_type: 'code', scope: CLOUD_SCOPE, access_type: 'offline', prompt: 'consent', state: auth.state, code_challenge: ch, code_challenge_method: 'S256' });
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CL.cfg.id, redirect_uri: cloudRedirect(), response_type: 'code', scope: CLOUD_SCOPE, access_type: 'offline', prompt: 'consent', state: auth.state, code_challenge: ch, code_challenge_method: 'S256' });
+  if (APP) APP.openUrl(url); else location.href = url;
 }
 async function cloudTokenReq(p) {
   let r;
@@ -3787,6 +3792,15 @@ async function cloudReturn() {
     return true;
   }
   if (!q.has('state') || !(q.has('code') || q.has('error'))) return false;
+  if (!APP && q.get('state').startsWith('apk.')) { // connexion lancée par l'appli Android : on lui rend la main
+    const p = new URLSearchParams(); for (const k of ['state', 'code', 'error']) if (q.has(k)) p.set(k, q.get(k));
+    const back = 'intent://auth?' + p + '#Intent;scheme=coachechecs;package=io.github.aug769.coach;end';
+    clean();
+    document.body.innerHTML = '<main style="padding:48px 24px;max-width:480px;margin:auto;display:grid;gap:16px;justify-items:start"><h1>Compte Google vérifié</h1><p style="margin:0">Dernière étape : retourne dans l\'appli Coach échecs.</p><a class="btn pri" id="backApp" style="text-decoration:none">Revenir dans l\'appli</a></main>';
+    document.getElementById('backApp').href = back;
+    location.href = back;
+    return new Promise(() => {});
+  }
   clean();
   const auth = lsGet(CLOUD_AUTH_KEY);
   try { localStorage.removeItem(CLOUD_AUTH_KEY); } catch (e) { /* ignore */ }
@@ -3997,7 +4011,7 @@ async function cloudStart() {
   cloudRender(); renderBanners();
   if (back) { renderDrive(); $('driveBox').scrollIntoView({ block: 'start' }); }
 }
-document.addEventListener('input', e => { const i = e.target.id; if (i === 'drId' || i === 'drSecret') CL.cfg = { id: $('drId').value.trim(), secret: $('drSecret').value.trim() }; if (i === 'drId' || i === 'drSecret') cloudSaveCfg(); });
+document.addEventListener('input', e => { const i = e.target.id; if (i === 'drId' && e.target.value.includes('#drive=')) { try { const [id, sec] = JSON.parse(atob(e.target.value.trim().split('#drive=')[1].replace(/-/g, '+').replace(/_/g, '/'))); $('drId').value = id; $('drSecret').value = sec; } catch (err) { /* lien incomplet : laissé tel quel */ } } if (i === 'drId' || i === 'drSecret') CL.cfg = { id: $('drId').value.trim(), secret: $('drSecret').value.trim() }; if (i === 'drId' || i === 'drSecret') cloudSaveCfg(); });
 document.addEventListener('visibilitychange', () => { if (!cloudOn()) return; if (document.hidden) { if (lsTimer) saveLocalNow(); if (CL.timer) cloudSync(); } else if (Date.now() - CL.at > 20000) cloudSync(); });
 addEventListener('online', () => cloudSoon(500));
 setInterval(() => { if (!document.hidden && cloudOn() && CL.st === 'ok' && !CL.timer && Date.now() - CL.at > 170000) cloudSync(); }, 60000);
@@ -4026,7 +4040,7 @@ function renderDrive() {
   } else {
     if (CL.err) h += '<p class="msg err" style="margin:0">' + esc(CL.err) + '</p>';
     if (CL.linked && CL.cfg) h += '<p style="margin:0">Cet appareil est prêt. Connecte-toi avec le même compte Google que sur ton autre appareil : tes parties et ta progression arrivent toutes seules.</p><div class="row"><button class="btn pri" data-act="drLogin">Se connecter à Google</button></div>';
-    else if (!CL.setup) h += '<p style="margin:0">Garde les mêmes parties et la même progression sur tous tes appareils, avec une copie automatique dans ton propre Google Drive. L\'appli ne voit que les fichiers qu\'elle y crée.</p><div class="row"><button class="btn pri" data-act="drSetup">Connecter Google Drive</button></div><p class="small mute" style="margin:0">Déjà connecté sur un autre appareil ? Là-bas, appuie sur « Ajouter un autre appareil » et scanne le code avec celui-ci.</p>';
+    else if (!CL.setup) h += '<p style="margin:0">Garde les mêmes parties et la même progression sur tous tes appareils, avec une copie automatique dans ton propre Google Drive. L\'appli ne voit que les fichiers qu\'elle y crée.</p><div class="row"><button class="btn pri" data-act="drSetup">Connecter Google Drive</button></div><p class="small mute" style="margin:0">Déjà connecté sur un autre appareil ? Là-bas, appuie sur « Ajouter un autre appareil » et ' + (APP ? 'copie le lien, puis colle-le ici après avoir appuyé sur « Connecter Google Drive », dans la case « ID client ».' : 'scanne le code avec celui-ci.') + '</p>';
     else h += '<p style="margin:0">À faire une seule fois, avec ton compte Google personnel. Compte 5 à 10 minutes. C\'est gratuit, sans carte bancaire.' + (isPhone() ? ' <b>Depuis un téléphone, c\'est possible</b> : si un bouton manque sur une page Google, menu ⋮ de Chrome, puis « Version pour ordinateur ».' : '') + '</p><ol class="steps">'
       + '<li>' + L('project', 'Crée un projet Google') + ', nomme-le « Coach echecs », puis vérifie qu\'il est bien sélectionné en haut de la page.</li>'
       + '<li>Ouvre ' + L('api', 'Google Drive API') + ' et clique « Activer ».</li>'
@@ -4041,7 +4055,7 @@ function renderDrive() {
   el.innerHTML = h;
 }
 const cloudLink = () => cloudRedirect() + '#drive=' + b64u(new TextEncoder().encode(JSON.stringify([CL.cfg.id, CL.cfg.secret])));
-async function copyTo(text, id, t) { let ok = true; try { await navigator.clipboard.writeText(text); } catch (e) { ok = false; } if (id && $(id)) $(id).textContent = ok ? 'Lien copié.' : 'Copie impossible : scanne le code.'; else if (t) t.textContent = ok ? 'Copié ✓' : 'Sélectionne-le à la main'; }
+async function copyTo(text, id, t) { let ok = true; try { if (APP) APP.copy(text); else await navigator.clipboard.writeText(text); } catch (e) { ok = false; } if (id && $(id)) $(id).textContent = ok ? 'Lien copié.' : 'Copie impossible : scanne le code.'; else if (t) t.textContent = ok ? 'Copié ✓' : 'Sélectionne-le à la main'; }
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-act^="dr"]'); if (!t) return;
   const a = t.dataset.act;
@@ -4078,7 +4092,7 @@ async function openDirect() {
   if (m[1] === 'pos') {
     const [gid, k] = m[2].split('.'), g = state.games.get(gid);
     if (g && g.an && +k >= 0 && +k < g.moves.length) { T.done = false; T.nextSession = null; setView('train'); navPush(); startSeries([posItem(g, +k)]); scrollTo(0, 0); return; }
-    state.linkNote = 'Cette position vient d\'une partie qui n\'est pas encore sur cet appareil. Restaure ta sauvegarde ou connecte Google Drive ici, dans Chrome.';
+    state.linkNote = 'Cette position vient d\'une partie qui n\'est pas encore sur cet appareil. Restaure ta sauvegarde ou connecte Google Drive ici.';
     setView(state.games.size ? 'today' : 'import'); renderBanners(); return;
   }
   if (m[2] === 'open') { setView('open'); navPush(); return; }
@@ -4089,6 +4103,37 @@ async function openDirect() {
   if (state.view === 'today' && T.plan && T.plan.list.length) startSeance();
 }
 addEventListener('hashchange', openDirect);
+// Widget Android : séance faite ou non, ouvertures à revoir, et 60 positions renouvelées chaque jour.
+let widTimer = null, widPos = null;
+function widgetSoon() { if (!APP) return; clearTimeout(widTimer); widTimer = setTimeout(widgetPush, 1500); }
+async function widgetPush() {
+  try {
+    const d = lsGet(SEANCE_KEY), day = todayStr();
+    if (!widPos || widPos.day !== day) {
+      const L = trainPool([...state.games.values()].filter(g => g.me && g.an && !isBot(g))).filter(x => x.theme !== 'pos' && !(tried(x.st) && x.st[0] >= 3)).sort((a, b) => b.w - a.w);
+      const pos = [], seen = new Set();
+      for (const x of L) {
+        if (pos.length >= 60) break;
+        if (seen.has(x.gid)) continue;
+        seen.add(x.gid);
+        const g = state.games.get(x.gid); if (!g) continue;
+        const R = replay(g), p = R.pos[x.k], m = R.mv[x.k - 1];
+        pos.push([p.fen.split(' ')[0], p.turn, m ? m.from + m.to : '', x.gid + '.' + x.k, ('contre ' + ((g.me === 'w' ? g.h.Black : g.h.White) || '?') + ' · ' + dateFr(g)).replace(/[|\n]/g, ' ')].join('|'));
+        if (pos.length % 5 === 0) await wait(30);
+      }
+      if (pos.length) widPos = { day, pos };
+    }
+    APP.setWidget(JSON.stringify({ done: d && d.date === day ? day : '', due: repDue('w').due.length + repDue('b').due.length, pos: widPos ? widPos.pos : [] }));
+  } catch (e) { /* le widget garde son contenu précédent */ }
+}
+// Premier lancement de l'appli : elle contient déjà la sauvegarde des parties.
+async function appSeed() {
+  if (!APP || state.games.size || lsGet('coach-echecs-seed')) return;
+  try {
+    const r = await fetch('./sauvegarde.json'); if (!r.ok) return;
+    mergeBackup(await r.text()); await saveLocalNow(); lsSet('coach-echecs-seed', 1);
+  } catch (e) { /* pas de sauvegarde incluse */ }
+}
 
 // ---------------- Appli installable (hors version Claude)
 let installEvt = null;
@@ -4098,14 +4143,14 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 const isPhone = () => matchMedia('(max-width:700px)').matches;
 function renderInstall() {
   const el = $('installBox'); if (!el) return;
-  const show = !inClaude && !standalone() && (installEvt || isPhone());
+  const show = !inClaude && !APP && !standalone() && (installEvt || isPhone());
   el.classList.toggle('hide', !show);
   if (!show) return;
   const ios = /iPhone|iPad/.test(navigator.userAgent), ddg = /DuckDuckGo|Ddg\//i.test(navigator.userAgent);
   el.innerHTML = '<h2>Installer l\'appli</h2><p style="margin:0">Une icône sur ton écran d\'accueil, en plein écran, utilisable sans réseau.</p>' + (installEvt ? '<div class="row"><button class="btn pri" id="pwaInst">Installer</button></div>' : '<p class="small mute" style="margin:0">' + (ddg ? 'DuckDuckGo ne sait pas installer d\'appli : ouvre cette page dans Chrome. Tes parties n\'y sont pas encore : relie Google Drive dans les deux, ou télécharge ta sauvegarde ici et ouvre-la là-bas.' : ios ? 'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu ⋮, puis « Ajouter à l\'écran d\'accueil » ou « Installer l\'application ».') + '</p>');
 }
 document.addEventListener('click', async e => { if (!e.target.closest('#pwaInst') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); await ev.userChoice.catch(() => {}); renderStatus(); renderInstall(); });
-if (!inClaude) {
+if (!inClaude && !APP) {
   for (const [rel, href] of [['manifest', './manifest.webmanifest'], ['apple-touch-icon', './icon-192.png']]) { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); }
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => { /* appli utilisable en ligne quand même */ });
 }
@@ -4318,7 +4363,7 @@ function repFinish() {
     const box = C.errs || C.learn ? 0 : Math.min(SR_DAYS.length - 1, st[0] + 1);
     S[C.L.id] = [box, Date.now() + (C.learn ? 0.75 : C.errs ? 0.5 : SR_DAYS[box] || 1) * 86400000, st[2] + 1, st[3] + (C.errs || C.learn ? 0 : 1), Date.now()];
   }
-  lsSet(REP_KEY, S); cloudSoon();
+  lsSet(REP_KEY, S); cloudSoon(); widgetSoon();
   if (O.done) O.done.res.push({ L: C.L, errs: C.errs, learn: C.learn });
   sfx(C.errs && !C.learn ? 'move' : 'correct');
   renderOpen();
@@ -4558,6 +4603,7 @@ applyZoom();
 if (document.documentElement.dataset.theme === 'light') $('themeBtn').innerHTML = ICO.moon;
 renderAll();
 await loadLocal();
+await appSeed();
 applyNames(false);
 renderSettings();
 const firstId = filteredGames(true)[0];
