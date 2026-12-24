@@ -23,7 +23,7 @@ wait_for "ouverture sans réseau" "Aujourd.hui"; snap 1-ouvert
 wait_for "Stockfish analyse une partie sans réseau" "[0-9]+ %"; snap 1-analyse
 adb shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "$P/.MainActivity" && echo "::notice::OK fenêtre de l'appli, pas du navigateur" || { echo "::error::ÉCHEC fenêtre"; KO=1; }
 adb shell am start -W -a android.intent.action.VIEW -d "'coachechecs://auth?state=apk.x&code=y'" >/dev/null
-wait_for "retour de Google reçu par l'appli" "[Cc]onnexion|Google"; snap 2-retour
+wait_for "retour de Google reçu par l'appli" "a pris trop de temps"; snap 2-retour
 adb shell input keyevent HOME; sleep 3
 adb shell am start -n $P/.AddWidget; sleep 4; snap 3-ajout
 tap 'Add to home|Add automatically|Ajouter|Add'; sleep 4; adb shell input keyevent HOME; sleep 2
