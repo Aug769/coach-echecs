@@ -8,6 +8,9 @@
     <string name="s_widget">Ajouter le widget</string>
     <string name="next">Autre ▸</string>
     <string name="seance">Séance</string>
-    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://aug769.github.io\"}}]</string>
     <color name="wood">#2A1D14</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/wood</item>
+        <item name="android:colorAccent">#D6A24E</item>
+    </style>
 </resources>

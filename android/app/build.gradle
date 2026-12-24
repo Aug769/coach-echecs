@@ -11,6 +11,14 @@ android {
     }
     buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Copie du coach dans l'appli : elle fonctionne sans site ni navigateur.
+    sourceSets { main { assets.srcDirs += layout.buildDirectory.dir('site') } }
     lint { checkReleaseBuilds false }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2' }
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+
+tasks.register('site', Copy) {
+    from('../..') { include 'index.html', 'chess.js', 'qrcode.js', 'openings.json', 'stockfish-18-lite-single.js', 'stockfish-18-lite-single.wasm', '*-license.txt' }
+    into layout.buildDirectory.dir('site/site')
+}
+tasks.named('preBuild') { dependsOn 'site' }
