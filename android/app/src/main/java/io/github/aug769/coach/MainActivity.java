@@ -9,6 +9,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -42,9 +43,12 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> chooser;
     private String toSave;
+    private File version;
+    private long left, checked;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        version = Maj.active(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.wood));
         root.setOnApplyWindowInsetsListener((v, in) -> {
@@ -109,11 +113,24 @@ public class MainActivity extends Activity {
         if (i.getData() != null) web.loadUrl(target(i)); // un simple # ne recharge pas la page : le coach suit hashchange
     }
 
+    /** Cherche une mise à jour au plus une fois par heure. Elle sert à l'ouverture suivante, ou au retour après 10 minutes d'absence. */
+    @Override protected void onStart() {
+        super.onStart();
+        long t = SystemClock.elapsedRealtime();
+        File ready = Maj.active(this);
+        if (left > 0 && t - left > 600000 && ready != null && !ready.equals(version)) { recreate(); return; }
+        if (checked > 0 && t - checked < 3600000) return;
+        checked = t;
+        new Thread(() -> Maj.check(getApplicationContext(), URL, version)).start();
+    }
+
+    @Override protected void onStop() { super.onStop(); left = SystemClock.elapsedRealtime(); }
+
     private WebResourceResponse file(String path) {
         String p = path.isEmpty() ? "index.html" : path, ext = p.substring(p.lastIndexOf('.') + 1);
         String type = ext.equals("html") ? "text/html" : ext.equals("js") ? "text/javascript" : ext.equals("json") ? "application/json" : ext.equals("wasm") ? "application/wasm" : "text/plain";
         try {
-            InputStream in = getAssets().open(p.equals("sauvegarde.json") ? p : "site/" + p);
+            InputStream in = p.equals("sauvegarde.json") ? getAssets().open(p) : Maj.open(this, version, p);
             return new WebResourceResponse(type, ext.equals("wasm") ? null : "utf-8", in);
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
