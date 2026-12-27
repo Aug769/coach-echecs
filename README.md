@@ -5,12 +5,14 @@ Analyse tes parties chess.com avec Stockfish, directement dans le navigateur.
 - Colle une partie (PGN) ou ouvre des fichiers `.pgn` exportés de chess.com, plusieurs parties à la fois.
 - Parties rangées par cadence (bullet, blitz, rapide, daily, bots).
 - Chaque coup est évalué par Stockfish 18 lite, calculé sur ton ordinateur : imprécisions, erreurs, gaffes, meilleur coup et cause (pièce en prise, fourchette, mat raté…).
-- Page « Mes habitudes » : priorités, tendances (parties récentes contre anciennes, les plus récentes comptent davantage), stats par phase, couleur, ouverture et cadence.
+- Rubrique « Progrès » : priorités, tendances (parties récentes contre anciennes, les plus récentes comptent davantage), stats par phase, couleur, ouverture et cadence.
 - Analyse interactive : déplace les pièces, Stockfish en direct (3 meilleures suites), « Réessayer ce coup ».
-- Page « Entraînement » : 10 positions par jour au plus, prises dans un paquet de 100 (tes erreurs les plus coûteuses, fréquentes et récentes, sans doublons). Réussie du premier coup, une position sort du paquet ; ratée, elle revient un autre jour. Jusqu'à 3 positions par jour sont nouvelles et visent le même type d'erreur.
+- « S'entraîner », Exercices par thème : 10 positions par jour au plus, prises dans un paquet de 100 (tes erreurs les plus coûteuses, fréquentes et récentes, sans doublons). Réussie du premier coup, une position sort du paquet ; ratée, elle revient un autre jour. Jusqu'à 3 positions par jour sont nouvelles et visent le même type d'erreur.
 - L'objectif suivi : le nombre de gaffes par partie, par type, sur les 30 dernières parties. L'entraînement insiste sur le type le plus fréquent et passe au suivant quand il est réglé.
 - Causes précises des erreurs (pièce posée sur une case attaquée, menace ignorée, défenseur retiré, prise d'une pièce défendue, fourchette, clouage, enfilade…), avec conseils adaptés à la cadence et temps passé sur le coup.
-- Page « Aujourd'hui » (ouverte au démarrage) : séance du jour, en mode « Approfondir » (type de gaffe en cours) ou « Varier » (un type différent chaque jour), objectif chiffré de la semaine et défi à faire dans tes parties.
+- Rubrique « S'entraîner » (ouverte au démarrage) : séance du jour, en mode « Approfondir » (type de gaffe en cours) ou « Varier » (un type différent chaque jour), objectif chiffré de la semaine et défi à faire dans tes parties.
+- Objectif de pendule en 10 min : finir avec moins de 3 min, suivi sur les 10 dernières parties et affiché dans chaque partie.
+- Trois rubriques seulement (S'entraîner, Parties, Progrès) et les réglages derrière une icône. Les explications longues sont dans des blocs repliables.
 - Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish.
 
 ## IA locale (optionnelle)
@@ -19,7 +21,7 @@ Une IA qui tourne sur ton PC avec [Ollama](https://ollama.com) rédige des expli
 
 1. Installe Ollama, puis télécharge un modèle selon la mémoire de ta carte graphique : `ollama pull qwen3.5:9b` (8 à 12 Go), `ollama pull gpt-oss:20b` (16 Go ou plus), `ollama pull qwen3.5:4b` (moins, ou sans carte graphique).
 2. Autorise le site : `setx OLLAMA_ORIGINS "https://aug769.github.io"` (Windows), puis quitte et relance Ollama.
-3. Dans « Importer & sauvegarde » : coche « Activer l'IA locale », puis « Tester la connexion ».
+3. Dans Réglages, « IA locale » : coche « Activer l'IA locale », puis « Tester la connexion ».
 
 ## Sur téléphone
 
@@ -27,7 +29,7 @@ Ouvre le site dans Chrome (Android) puis menu ⋮ → « Installer l'application
 
 ## Synchronisation Google Drive (optionnelle)
 
-« Importer & sauvegarde » → « Connecter Google Drive » affiche les étapes. Il faut créer une fois un client OAuth « Application Web » dans ton propre projet Google, avec l'adresse du site comme URI de redirection.
+Réglages → Google Drive → « Connecter Google Drive » affiche les étapes. Il faut créer une fois un client OAuth « Application Web » dans ton propre projet Google, avec l'adresse du site comme URI de redirection.
 
 - L'ID et le code secret du client restent dans le navigateur. Ne les ajoute jamais à ce dépôt.
 - Accès demandé : `drive.file`, c'est-à-dire seulement les fichiers créés par l'appli (dossier « Coach échecs »).
@@ -40,7 +42,7 @@ Ouvre le site dans Chrome (Android) puis menu ⋮ → « Installer l'application
 - Dans ton navigateur (IndexedDB), sur ton appareil. Rien n'est envoyé ailleurs, sauf vers ton propre Google Drive si tu le connectes.
 - Dans Chrome ou Edge : sauvegarde automatique dans un fichier `.json` que tu choisis une fois.
 - Ailleurs : un fichier de sauvegarde est téléchargé à chaque import, ou à la demande.
-- Pour tout restaurer : « Importer & sauvegarde » → « Ouvrir un fichier » → choisis la sauvegarde `.json`.
+- Pour tout restaurer : Parties → « Ajouter des parties » → « Ouvrir un fichier » → choisis la sauvegarde `.json`.
 
 ## Crédits
 
