@@ -369,7 +369,7 @@ footer a{color:inherit}
 </main>
 
 <footer>
-  Analyse : <a href="https://github.com/nmrugg/stockfish.js" rel="noopener">Stockfish.js 18 lite</a> (GPLv3, <a href="./stockfish-license.txt">licence</a>), calculé sur ton appareil. Règles du jeu : <a href="https://github.com/jhlywa/chess.js" rel="noopener">chess.js</a> (<a href="./chessjs-license.txt">licence BSD</a>). Noms d'ouvertures : <a href="https://github.com/lichess-org/chess-openings" rel="noopener">lichess chess-openings</a> (CC0). Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish. L'IA locale, si tu l'actives, ne fait que rédiger à partir de ces faits, sur ton PC.
+  Analyse : <a href="https://github.com/nmrugg/stockfish.js" rel="noopener">Stockfish.js 18 lite</a> (GPLv3, <a href="./stockfish-license.txt">licence</a>), calculé sur ton appareil. Règles du jeu : <a href="https://github.com/jhlywa/chess.js" rel="noopener">chess.js</a> (<a href="./chessjs-license.txt">licence BSD</a>). Noms d'ouvertures : <a href="https://github.com/lichess-org/chess-openings" rel="noopener">lichess chess-openings</a> (CC0). Positions nouvelles : base d'exercices Lichess (CC0). Les conseils viennent de règles fixes appliquées aux évaluations de Stockfish. L'IA locale, si tu l'actives, ne fait que rédiger à partir de ces faits, sur ton PC.
 </footer>
 
 <script type="module">
@@ -548,7 +548,7 @@ function openingPrecise(g) {
 // multi-parties n'ont pas d'en-tête ECO. Repli : nom chess.com (ECOUrl), puis famille ECO.
 let OPENINGS = null;
 const opCache = new Map();
-function setOpenings(data) { OPENINGS = data && data.o ? data : null; opCache.clear(); }
+function setOpenings(data) { OPENINGS = data && data.o ? data : null; opCache.clear(); NEUF.load(data && data.pz); }
 function lookupOpening(g) {
   let r = null;
   if (OPENINGS && !g.start) {
@@ -2773,7 +2773,7 @@ const TRAIN_GROUPS = [
   ['tactic', 'Tactiques', x => TACTIC_THEMES.includes(x.theme) && x.theme !== 'mate'],
   ['mate', 'Mats', x => x.kind === 'mateAllowed' || x.kind === 'mateMissed'],
   ['opening', 'Ouvertures', x => x.k < 24],
-  ['review', 'À revoir', x => !!(tried(x.st) && x.st[0] > 0 && x.st[1] <= Date.now())],
+  ['review', 'Déjà ratées', x => isDue(x.st)],
 ];
 const SR_DAYS = [0, 1, 3, 7, 16, 35, 90];
 const T = { group: 'all', series: null, i: 0, cur: null, results: [] };
@@ -2790,25 +2790,108 @@ function trainPool(games) {
     for (const x of f.pz) {
       const it = { gid: g.id, k: x[0], kind: x[1], theme: x[2], need: x[3], sev: x[4], t: x[5], ts: f.ts, st: g.tr && g.tr[x[0]] ? normSt(g.tr[x[0]]) : null };
       if (isOut(it.st)) continue;
-      it.w = rec * (it.sev === 2 ? 1 : 0.7) * (it.theme === 'pos' ? 0.45 : 1);
+      // coût réel de l'erreur : chances de gain perdues entre le meilleur coup et le coup joué
+      const s = g.me === 'w' ? 1 : -1, a = g.an.e[it.k], b = g.an.e[it.k + 1];
+      it.w = rec * Math.max(0.2, a && b ? s * wcOf(a) - s * wcOf(b) : 0) * (it.theme === 'pos' ? 0.45 : 1);
       P.push(it);
     }
   }
   return P;
 }
-function buildSeries(P, n) {
-  const now = Date.now();
-  const due = P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= now).sort((a, b) => a.st[1] - b.st[1]);
-  const fresh = P.filter(x => !tried(x.st)).sort((a, b) => b.w - a.w);
-  const out = [], per = new Map();
-  for (const x of [...due, ...fresh]) {
-    if (out.length >= n) break;
-    const c = per.get(x.gid) || 0;
-    if (c >= 2) continue;
-    per.set(x.gid, c + 1); out.push(x);
-  }
-  return out;
+// ---------------- Types d'erreur : gaffes par partie, et type à travailler en ce moment
+// [id, nom, causes, habitude liée (HDEF), causes des positions nouvelles qui entraînent ce type]
+const FAMS = [
+  ['safety', 'Pièces laissées en prise', HANG_KINDS, 'hanging', ['hangIgnored', 'freePiece']],
+  ['threat', 'Tactiques adverses permises', ['forkAllowed', 'tacticAllowed'], 'tactics', ['forkMissed', 'winMissed', 'hangIgnored']],
+  ['mate', 'Mats permis ou ratés', ['mateAllowed', 'mateMissed'], 'mates', ['mateMissed']],
+  ['miss', 'Occasions de gain ratées', ['freePiece', 'forkMissed', 'winMissed', 'punishMissed'], 'missedWin', ['freePiece', 'forkMissed', 'winMissed']],
+  ['pos', 'Erreurs de position', ['positional'], null, null],
+];
+const famOf = kind => FAMS.find(f => f[2].includes(kind)) || FAMS[4];
+const RECENT = 30, GONE = 0.1; // parties comparées ; sous 1 gaffe toutes les 10 parties, un type est considéré comme réglé
+function errorTypes(games) {
+  const facts = games.filter(g => g.me && g.an).map(getFacts).filter(f => f && f.an).sort((a, b) => b.ts - a.ts);
+  const now = facts.slice(0, RECENT), old = facts.slice(RECENT, 2 * RECENT);
+  const rate = (L, f) => (L.length ? L.reduce((a, x) => a + x.pz.filter(p => p[4] === 2 && f[2].includes(p[1])).length, 0) / L.length : 0);
+  const rows = FAMS.map(f => ({ f, now: rate(now, f), old: old.length >= 10 ? rate(old, f) : null })).map(r => ({ ...r, gone: now.length >= 20 && r.now <= GONE }));
+  const focus = rows.filter(r => r.f[4] && r.now > 0 && !r.gone).sort((a, b) => b.now - a.now)[0];
+  return { n: now.length, nOld: old.length >= 10 ? old.length : 0, rows, focus: focus ? focus.f : null };
 }
+function errorTypesHtml(E) {
+  if (!E.n) return '';
+  const tot = k => E.rows.reduce((a, r) => a + r[k], 0);
+  const dir = r => (r.old == null ? '' : r.gone ? '<span class="okc">✓ Réglé</span>' : r.now <= 0.75 * r.old ? '<span class="okc">↓ En baisse</span>' : r.now >= 1.33 * r.old && r.now - r.old >= 0.1 ? '<span class="warnc">↑ En hausse</span>' : '<span class="mute">= Stable</span>');
+  const row = (name, r, b) => '<tr><td data-l="Type">' + (b ? '<b>' + name + '</b>' : name) + '</td><td class="num" data-l="Récentes"><b>' + fmt1(r.now) + '</b></td>' + (E.nOld ? '<td class="num" data-l="Avant">' + fmt1(r.old) + '</td><td data-l="Évolution">' + dir(r) + '</td>' : '') + '</tr>';
+  return '<div class="box"><h2>Ton vrai objectif : moins de gaffes par partie</h2><table class="stack"><thead><tr><th>Type de gaffe</th><th class="num">' + E.n + ' dernières parties</th>' + (E.nOld ? '<th class="num">' + E.nOld + ' précédentes</th><th>Évolution</th>' : '') + '</tr></thead><tbody>'
+    + E.rows.slice().sort((a, b) => b.now - a.now).map(r => row(esc(r.f[1]) + (r.f === E.focus ? ' <span class="badge blunder">en cours</span>' : ''), r, r.f === E.focus)).join('')
+    + row('Toutes les gaffes', { now: tot('now'), old: E.nOld ? tot('old') : null, gone: false }, true) + '</tbody></table><p class="small mute">Moyenne par partie, sans compter les gaffes jouées dans une position déjà perdue. ' + (E.focus ? 'L\'entraînement insiste sur le type « en cours ». Quand il tombe à 1 gaffe toutes les 10 parties, l\'appli passe au suivant.' : 'Aucun type ne ressort en ce moment.') + '</p></div>';
+}
+// ---------------- Paquet : 100 positions au plus. Une position réussie du premier coup en sort, une position ratée y revient.
+const DECK = 100, DAILY = 10, NEW_A_DAY = 3;
+// Réussie dès la première fois, ou ratée puis réussie un autre jour (niveau 3 et échéance éloignée, voir recordTrain).
+const isDone = st => !!(st && st[3] > 0 && (st[2] === st[3] || (st[0] >= 3 && st[1] - st[7] > 1.5 * 86400000)));
+const isDue = st => tried(st) && !isDone(st) && st[1] <= Date.now();
+function deckOf(games) {
+  const P = trainPool(games), types = errorTypes(games);
+  const top = Math.max(...types.rows.map(r => r.now)) || 1;
+  const freq = new Map(types.rows.map(r => [r.f[0], 0.3 + 0.7 * r.now / top]));
+  for (const x of P) { x.fam = famOf(x.kind)[0]; x.w *= freq.get(x.fam); }
+  P.sort((a, b) => b.w - a.w);
+  const missed = P.filter(x => tried(x.st) && !isDone(x.st));
+  const list = missed.slice(0, DECK), per = new Map(), seen = new Set(), fam = {};
+  for (const x of P) {
+    if (list.length >= DECK) break;
+    if (tried(x.st)) continue;
+    // sans doublons : 2 positions par partie au plus, et une seule fois la même position d'ouverture
+    const c = per.get(x.gid) || 0; if (c >= 2) continue;
+    if (x.k < 24) { const g = state.games.get(x.gid), o = (g.start || '') + '|' + g.moves.slice(0, x.k).join(' '); if (seen.has(o)) continue; seen.add(o); }
+    if ((fam[x.fam] || 0) >= DECK * 0.4) continue;
+    fam[x.fam] = (fam[x.fam] || 0) + 1;
+    per.set(x.gid, c + 1); list.push(x);
+  }
+  return { list, types, pool: P, missed: missed.length, done: P.filter(x => isDone(x.st)).length };
+}
+// Positions travaillées aujourd'hui, toutes cadences confondues (la date du dernier essai suit d'un appareil à l'autre).
+function doneToday() {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  let own = 0, neuf = 0;
+  for (const g of state.games.values()) if (g.tr) for (const k in g.tr) if (normSt(g.tr[k])[7] >= +d) own++;
+  const N = neufSt(); for (const id in N) if (normSt(N[id])[7] >= +d) neuf++;
+  return { n: own + neuf, neuf };
+}
+// ---------------- Positions nouvelles : base d'exercices Lichess (CC0), solutions revérifiées par Stockfish.
+// Chaque ligne de openings.json > pz : id|FEN|coup adverse puis solution|niveau|cause|évaluation
+const NEUF_KEY = 'coach-echecs-neuves';
+const neufSt = () => lsGet(NEUF_KEY) || {};
+const NEUF = {
+  all: new Map(),
+  load(list) {
+    this.all.clear();
+    if (!Array.isArray(list)) return;
+    for (const l of list) { const [id, fen, mv, r, kind, theme, ev] = String(l).split('|'); if (ev) this.all.set(id, { id, fen, mv: mv.split(' '), r: +r, kind, theme, ev }); }
+  },
+  item(p, st) { return { gid: 'neuf-' + p.id, neuf: p.id, k: 1, kind: p.kind, theme: p.theme, need: Math.ceil((p.mv.length - 1) / 2), sev: 0, t: -1, ts: 0, st: st ? normSt(st) : null }; },
+  // Présentée comme une petite partie : le coup de l'adversaire, puis le coup à trouver.
+  game(id) {
+    const p = this.all.get(id); if (!p) return null;
+    const c = new Chess(p.fen), sans = p.mv.map(u => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }).san);
+    const v = +p.ev.slice(1), e = { ...(p.ev[0] === 'm' ? { m: v } : { c: v }), b: p.mv[1], p: sans.slice(1) };
+    return { id: 'neuf-' + id, neuf: id, h: {}, start: p.fen, moves: sans.slice(0, 2), clk: null, me: p.fen.split(' ')[1] === 'w' ? 'b' : 'w', an: { d: 14, at: 1, e: [e, e, e] } };
+  },
+  // Niveau : départ facile, monte à chaque réussite et baisse deux fois plus vite, pour rester vers 2 réussites sur 3.
+  level() { let r = 900; const S = neufSt(); for (const id in S) { const st = normSt(S[id]); r += 20 * st[3] - 40 * (st[2] - st[3]); } return Math.max(700, Math.min(1600, r)); },
+  due() { const S = neufSt(); return Object.keys(S).filter(id => this.all.has(id) && !isOut(S[id]) && isDue(normSt(S[id]))).map(id => this.item(this.all.get(id), S[id])); },
+  pick(kinds, n) {
+    if (n <= 0) return [];
+    const S = neufSt(), r = this.level(), L = [...this.all.values()].filter(p => kinds.includes(p.kind) && !S[p.id]);
+    const rank = p => Math.floor(Math.abs(p.r - r) / 75);
+    L.sort((a, b) => rank(a) - rank(b) || (cyrb53(a.id) < cyrb53(b.id) ? -1 : 1));
+    const out = []; // un type de solution différent à chaque fois quand c'est possible
+    for (let i = 0; out.length < n && i < n; i++) for (const k of kinds) { if (out.length >= n) break; const p = L.find(q => q.kind === k && !out.includes(q)); if (p) out.push(p); }
+    return out.map(p => this.item(p, null));
+  },
+};
+const exoGame = x => (x.neuf ? NEUF.game(x.neuf) : state.games.get(x.gid));
 function startSeries(list) {
   if (!list.length) return;
   T.series = list.slice(); T.i = 0; T.results = [];
@@ -2816,7 +2899,7 @@ function startSeries(list) {
   startPuzzle(T.series[0]);
 }
 function startPuzzle(x) {
-  const g = state.games.get(x.gid);
+  const g = exoGame(x);
   const ins = g && getIns(g);
   if (!ins || !g.an.e[x.k] || !g.an.e[x.k].p) { nextPuzzle(); return; }
   const fen = ins.pos[x.k].fen;
@@ -2907,7 +2990,6 @@ function finishPuzzle(ok) {
   T.results.push({ x: C.x, res: C.res });
   if (ok) sfx('correct', 0.18);
   recordTrain(C.x, C.res, C.tries);
-  if (C.res === 'fail' && T.series && !C.x.requeued && T.series.length < 30) T.series.push({ ...C.x, requeued: true });
   renderTrain();
 }
 // Suivi d'une position : [boîte, échéance, essais, réussis du 1er coup, réussis avec aide, ratés, mauvais coups, dernier essai, retirée, dernier changement]
@@ -2922,17 +3004,20 @@ const isOut = st => !!(st && st[8]);
 const tried = st => !!(st && st[2] > 0);
 function saveTr(g) { g.upd = Date.now(); state.games.touch(g.id); pushGame(g); saveLocal(); scheduleFile(); }
 function recordTrain(x, res, wrongs) {
-  const g = state.games.get(x.gid); if (!g) return;
+  const g = x.neuf ? null : state.games.get(x.gid); if (!g && !x.neuf) return;
   const now = Date.now(), DAY = 86400000;
-  const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
-  const st = normSt(tr[x.k]);
+  const tr = x.neuf ? neufSt() : g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
+  const key = x.neuf || x.k, st = normSt(tr[key]), missed = tried(st) && !isDone(st);
+  // Ratée puis refaite dans la foulée : la solution est encore en tête, elle reste à revoir demain.
+  if (res === 'clean' && missed && now - st[7] < DAY / 2) res = 'helped';
   st[2]++; st[6] += wrongs || 0; st[7] = st[9] = now;
-  if (res === 'clean') { st[3]++; st[0] = Math.min(SR_DAYS.length - 1, st[0] + 1); st[1] = now + SR_DAYS[st[0]] * DAY; }
-  else if (res === 'helped') { st[4]++; st[0] = Math.max(1, st[0]); st[1] = now + DAY; }
-  else { st[5]++; st[0] = 1; st[1] = now + DAY; }
-  tr[x.k] = st; x.st = st;
-  saveTr(g);
+  if (res === 'clean') { st[3]++; st[0] = Math.min(SR_DAYS.length - 1, Math.max(missed ? 3 : 1, st[0] + 1)); st[1] = now + SR_DAYS[st[0]] * DAY; }
+  else { st[res === 'helped' ? 4 : 5]++; st[0] = 1; st[1] = now + DAY; }
+  tr[key] = st; x.st = st;
+  if (x.neuf) saveNeuf(tr); else saveTr(g);
 }
+function saveNeuf(S) { lsSet(NEUF_KEY, S); cloudSoon(); }
+function excludeNeuf(id) { const S = neufSt(), st = normSt(S[id]); st[8] = 1; st[9] = Date.now(); S[id] = st; saveNeuf(S); }
 function setTrPos(gid, k, fn) {
   const g = state.games.get(gid); if (!g) return;
   const tr = g.tr && typeof g.tr === 'object' ? g.tr : (g.tr = {});
@@ -2956,7 +3041,7 @@ const RES_TXT = { clean: ['Réussi du premier coup', 'best'], helped: ['Réussi 
 // Explication IA d'un exercice : préparée dès l'affichage de la position, pour être prête à la fin.
 // L'angle change à chaque nouvel essai de la même position, pour éviter de relire la même chose.
 function iaExoKey(C) {
-  if (!iaReady() || !C || !C.g || !C.g.me || !C.g.an) return null;
+  if (!iaReady() || !C || !C.g || !C.g.me || !C.g.an || C.x.neuf) return null;
   const g = C.g, k = C.k;
   if (!C.iaKey) {
     const st = g.tr && g.tr[k] ? normSt(g.tr[k]) : null;
@@ -2977,11 +3062,11 @@ function iaExoKey(C) {
 const SAFE_KINDS = ['hangMoved', 'badCapture', 'hangIgnored', 'hangDefender', 'hangOther', 'forkAllowed', 'tacticAllowed', 'mateAllowed'];
 function hintTexts(C) {
   const g = C.g, x = C.x, m = C.outs[C.step];
-  const fallback = THEME_HINT[x.theme] ? THEME_HINT[x.theme](mateFor(g.an.e[C.k], C.me), x.kind) : '';
+  const fallback = x.neuf && x.theme === 'save' ? 'L\'adversaire menace quelque chose : trouve la parade.' : THEME_HINT[x.theme] ? THEME_HINT[x.theme](mateFor(g.an.e[C.k], C.me), x.kind) : '';
   let feat = '', tac = false;
   try { if (m) { const f0 = moveFeatures(C.fen, m), f = f0.filter(y => y[0] !== 'develop'); tac = f.length > 0; const t = featText(f.length ? f : f0); if (t) feat = 'Le bon coup ' + t + '.'; } } catch (e) { feat = ''; }
   const where = m ? 'La pièce à jouer : ' + pcTon(m.piece) + ' en ' + m.from + ' (signalée sur l\'échiquier).' : '';
-  if (C.step === 0 && (SAFE_KINDS.includes(x.kind) || (x.theme === 'pos' && !tac))) {
+  if (!x.neuf && C.step === 0 && (SAFE_KINDS.includes(x.kind) || (x.theme === 'pos' && !tac))) {
     let what = '';
     try { what = playedText(g, C.ins, C.k, errDetail(g, C.ins, C.k)); } catch (e) { what = ''; }
     if (what) return ['Dans ta partie : ' + what + (x.theme === 'pos' ? ' Cherche un coup qui garde ta position solide.' : ' Trouve un coup qui empêche ça.'), [feat, where].filter(Boolean).join(' ')];
@@ -3013,9 +3098,9 @@ function puzzleCard(C) {
   const startTurn = C.ins.pos[0].turn;
   const ctx = (dateFr(g) ? dateFr(g) + ' · ' : '') + CAT_NAME[tc.cat] + ' ' + tc.label + ' · contre ' + (opp || '?');
   const n = T.series ? T.series.length : 1;
-  let h = '<h2>Exercice ' + (T.i + 1) + ' / ' + n + ' <span class="badge ' + (x.sev === 2 ? 'blunder' : 'mistake') + '">' + (x.sev === 2 ? 'Gaffe dans ta partie' : 'Erreur dans ta partie') + '</span></h2>';
-  h += '<p class="small mute">' + esc(ctx) + ' · coup ' + esc(plyLabel(C.k, startTurn).replace(/[.…]$/, '')) + '</p>';
-  const stNow = g.tr && g.tr[C.k] ? normSt(g.tr[C.k]) : null;
+  let h = '<h2>Exercice ' + (T.i + 1) + ' / ' + n + ' <span class="badge ' + (x.neuf ? 'best' : x.sev === 2 ? 'blunder' : 'mistake') + '">' + (x.neuf ? 'Position nouvelle' : x.sev === 2 ? 'Gaffe dans ta partie' : 'Erreur dans ta partie') + '</span></h2>';
+  h += '<p class="small mute">' + (x.neuf ? 'Tirée d\'une partie jouée par d\'autres sur Lichess' : esc(ctx) + ' · coup ' + esc(plyLabel(C.k, startTurn).replace(/[.…]$/, ''))) + '</p>';
+  const tr0 = x.neuf ? neufSt()[x.neuf] : g.tr && g.tr[C.k], stNow = tr0 ? normSt(tr0) : null;
   if (tried(stNow) && C.status !== 'done' && C.status !== 'replay') h += '<p class="small mute">Déjà travaillée : ' + esc(stLine(stNow)) + '.</p>';
   if (C.status !== 'done' && C.status !== 'replay') {
     iaExoKey(C);
@@ -3038,6 +3123,13 @@ function puzzleCard(C) {
   const [rt, rc] = RES_TXT[C.res];
   const solTxt = lineTxt(C.outs.slice(0, Math.max(1, C.need * 2 - 1)).map(m => m.san), C.k, startTurn);
   h += '<p class="verdict ' + rc + '"><b>' + rt + '.</b> ' + (C.alt ? 'Ton coup ' + esc(C.last.san) + ' est aussi bon que la solution de Stockfish : <b style="color:var(--best)">' + esc(solTxt) + '</b>.' : C.res === 'fail' ? 'Solution de Stockfish : <b style="color:var(--best)">' + esc(solTxt) + '</b>.' : 'C\'est la solution de Stockfish : <b style="color:var(--best)">' + esc(solTxt) + '</b>.') + '</p>';
+  const nextBtn = pri => '<button class="btn sm' + (pri ? ' pri' : '') + '" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button>';
+  if (x.neuf) {
+    const nq = KIND_Q[x.kind] || 0;
+    h += '<div class="expl"><h3>Le bon coup</h3><p>' + esc(bestText(g, C.ins, C.k)) + '</p><h3>À retenir</h3><p>' + esc(RULE[x.kind] || RULE.positional) + '</p>' + (nq ? '<p class="small mute">La question à te poser : n°' + nq + ', « ' + esc(QUESTIONS[nq - 1]) + ' »</p>' : '');
+    h += (tried(stNow) ? '<p class="small">' + esc(stStatus(stNow)[0]) + '</p>' : '') + '</div><p class="small hint">Analyse libre : déplace les pièces sur l\'échiquier, Stockfish en direct suit la position (à gauche).</p>';
+    return h + '<div class="row">' + nextBtn(true) + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + (isOut(stNow) ? '<span class="small mute">Retirée de l\'entraînement.</span>' : '<button class="btn sm" data-tr="exclude" title="Elle ne reviendra plus dans les séries">Retirer cette position</button>') + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
+  }
   let D = { kind: x.kind };
   try { D = errDetail(g, C.ins, C.k); } catch (e) { /* garde le type stocké */ }
   const line = g.an.e[C.k].p || [];
@@ -3045,7 +3137,7 @@ function puzzleCard(C) {
     const Q = quizFor(C, D);
     C.quizOpts = Q;
     h += '<div class="box quiz"><h3>Dans ta partie, tu as joué ' + esc(C.ins.mv[C.k].san) + '. Pourquoi ce coup ratait-il ?</h3><div class="quizopts">' + Q.opts.map((o, i) => '<button class="btn" data-tr="quiz" data-q="' + i + '">' + esc(o) + '</button>').join('') + '</div><p class="small mute" style="margin:0">Un clic suffit. Chercher la cause toi-même aide à la retenir.</p></div>';
-    h += '<div class="row"><button class="btn sm" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button></div>';
+    h += '<div class="row">' + nextBtn(false) + '</div>';
     return h;
   }
   { const Q = C.quizOpts; const ok = Q && C.quiz.pick === Q.right; h += '<p class="quizres ' + (ok ? 'ok' : 'ko') + '">' + (ok ? '✓ Exactement : ' : 'Pas tout à fait. La cause : ') + esc(Q ? Q.opts[Q.right] : '') + '.</p>'; }
@@ -3061,7 +3153,7 @@ function puzzleCard(C) {
   if (q) h += '<p class="small mute">La question qui t\'aurait évité l\'erreur : n°' + q + ', « ' + esc(QUESTIONS[q - 1]) + ' »</p>';
   if (tried(stNow)) h += '<p class="small">Ton suivi sur cette position : ' + esc(stLine(stNow)) + '. ' + esc(stStatus(stNow)[0]) + '.</p>';
   h += '</div>' + (xk ? '</details>' : '') + '<div><p class="small hint">Analyse libre : déplace les pièces sur l\'échiquier, Stockfish en direct suit la position (à gauche).</p>';
-  h += '</div><div class="row"><button class="btn sm pri" data-tr="next">' + (T.series && T.i + 1 < T.series.length ? 'Exercice suivant ▸' : 'Terminer la série') + '</button>' + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + '<button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (isOut(stNow) ? '<span class="small mute">Retirée de l\'entraînement.</span>' : '<button class="btn sm" data-tr="exclude" title="Elle ne reviendra plus dans les séries">Retirer cette position</button>') + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
+  h += '</div><div class="row">' + nextBtn(true) + (C.status === 'done' ? '<button class="btn sm" data-tr="replay">↺ Revoir la solution</button>' : '') + '<button class="btn sm" data-goto="' + esc(g.id) + '" data-ply="' + (C.k + 1) + '">Voir dans la partie</button>' + (isOut(stNow) ? '<span class="small mute">Retirée de l\'entraînement.</span>' : '<button class="btn sm" data-tr="exclude" title="Elle ne reviendra plus dans les séries">Retirer cette position</button>') + (T.series && T.i + 1 < T.series.length ? '<button class="btn sm" data-tr="quit">Quitter la série</button>' : '') + '</div>';
   return h;
 }
 // ---------------- Après l'exercice : analyse libre avec Stockfish en direct (rien n'est montré avant, pour ne pas donner la réponse)
@@ -3176,11 +3268,8 @@ function renderTrain() {
   const { games, nBots } = scopeGames();
   const head = '';
   if (!ensureFacts(el, games, 'train', head, renderTrain)) return;
-  const P = trainPool(games);
-  const now = Date.now();
-  const due = P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= now).length;
-  const mastered = P.filter(x => tried(x.st) && x.st[0] >= 3).length;
-  const worked = P.filter(x => tried(x.st));
+  const D = deckOf(games), today = doneToday(), left = Math.max(0, DAILY - today.n);
+  const worked = D.pool.filter(x => tried(x.st));
   const okFirst = worked.reduce((a, x) => a + x.st[3], 0), att = worked.reduce((a, x) => a + x.st[2], 0);
   let h = '';
   if (T.done && T.results.length) {
@@ -3189,22 +3278,29 @@ function renderTrain() {
     const missed = {};
     for (const r of T.results) if (r.res !== 'clean') missed[KIND_NAME[r.x.kind]] = (missed[KIND_NAME[r.x.kind]] || 0) + 1;
     const mk = Object.entries(missed).sort((a, b) => b[1] - a[1]);
-    h += '<div class="box done-box"><h2>Série terminée</h2><p><b>' + c.clean + '</b> du premier coup · <b>' + c.helped + '</b> avec aide · <b>' + c.fail + '</b> à revoir</p>' + (mk.length ? '<p class="small">Ce qui t\'a posé problème : ' + esc(mk.map(([k, n]) => k.toLowerCase() + (n > 1 ? ' (' + n + ')' : '')).join(', ')) + '. Ces positions reviendront dans les prochains jours.</p>' : '<p class="small">Parfait. Ces positions reviendront plus tard pour vérifier que c\'est acquis.</p>') + '</div>';
+    h += '<div class="box done-box"><h2>Série terminée</h2><p><b>' + c.clean + '</b> du premier coup · <b>' + c.helped + '</b> avec aide · <b>' + c.fail + '</b> à revoir</p>' + (mk.length ? '<p class="small">Ce qui t\'a posé problème : ' + esc(mk.map(([k, n]) => k.toLowerCase() + (n > 1 ? ' (' + n + ')' : '')).join(', ')) + '. Ces positions reviendront dans les prochains jours, les autres sortent du paquet.</p>' : '<p class="small">Parfait. Ces positions sortent du paquet.</p>') + '</div>';
   }
   if (T.done && T.results.length && T.session) h += seanceDone();
-  h += '<div class="hhead"><h1>Entraînement sur tes parties</h1><p>Des positions de tes propres parties où tu t\'es trompé. Trouve le bon coup, puis lis ce qui s\'est passé et ce qu\'il faut retenir. Une position ratée revient le lendemain, puis de plus en plus espacée quand tu la réussis : c\'est ce qui la fait rentrer en mémoire.' + (nBots ? ' Parties contre des bots exclues.' : '') + ' Le filtre de cadence en haut s\'applique aussi ici.</p></div>';
-  h += '<div class="kpis"><div class="kpi"><b>' + P.length + '</b><span>Positions tirées de tes parties</span></div><div class="kpi"><b>' + worked.length + '</b><span>Déjà travaillées</span></div><div class="kpi"><b>' + due + '</b><span>À revoir aujourd\'hui</span></div><div class="kpi"><b>' + mastered + '</b><span>Maîtrisées (réussies 3 fois, espacées)</span></div><div class="kpi"><b>' + (att ? pct(okFirst, att) + ' %' : '–') + '</b><span>Réussite du premier coup</span></div></div>';
-  h += '<div class="box"><h2>Choisis un thème</h2><div class="row" role="group" aria-label="Thème">' + TRAIN_GROUPS.map(([id, lbl, fn]) => { const nn = P.filter(fn).length; return '<button class="cad" data-tgroup="' + id + '" aria-pressed="' + (T.group === id) + '"' + (nn ? '' : ' disabled') + '>' + lbl + '<span>' + nn + '</span></button>'; }).join('') + '</div>';
-  const grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0];
-  const avail = P.filter(grp[2]);
-  h += '<div class="row"><button class="btn pri" data-tr="start"' + (avail.length ? '' : ' disabled') + '>Commencer une série de ' + Math.min(10, avail.length || 10) + '</button><span class="small mute">Les positions à revoir passent en premier, puis les plus récentes et les plus coûteuses.</span></div></div>';
+  h += '<div class="hhead"><h1>Entraînement</h1><p>10 positions par jour au plus. Elles viennent surtout de tes erreurs les plus coûteuses, les plus fréquentes et les plus récentes. Réussie du premier coup, une position sort du paquet. Ratée, elle revient un autre jour.' + (nBots ? ' Parties contre des bots exclues.' : '') + ' Le filtre de cadence en haut s\'applique aussi ici.</p></div>';
+  h += '<div class="kpis"><div class="kpi"><b>' + today.n + ' / ' + DAILY + '</b><span>Travaillées aujourd\'hui</span></div><div class="kpi"><b>' + D.list.length + '</b><span>Dans ton paquet</span></div><div class="kpi"><b>' + D.done + '</b><span>Sorties du paquet</span></div><div class="kpi"><b>' + (att ? pct(okFirst, att) + ' %' : '–') + '</b><span>Réussite du premier coup</span></div></div>';
+  const plan = seancePlan(games, seanceMode(), D), grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0];
+  // Un thème absent du paquet (lien depuis « Mes habitudes ») puise dans la réserve.
+  const inGrp = (fn, n) => { const a = D.list.filter(fn); return (a.length ? a : D.pool.filter(x => !isDone(x.st) && fn(x))).slice(0, n); };
+  T.lastPlan = T.group === 'all' ? plan.list : inGrp(grp[2], left);
+  h += '<div class="box"><h2>' + (left ? 'Tes positions du jour' : 'C\'est fait pour aujourd\'hui') + '</h2>';
+  if (!left) h += '<p style="margin:0">Tu as travaillé tes 10 positions. Le reste du temps, joue une partie assez longue pour réfléchir, puis revois-la.</p>';
+  else {
+    h += '<p style="margin:0">' + (T.group === 'all' ? esc(planText(plan)) : 'Thème choisi : ' + esc(grp[1]) + '.') + '</p><div class="row"><button class="btn pri" data-tr="start"' + (T.lastPlan.length ? '' : ' disabled') + '>' + (T.lastPlan.length > 1 ? 'Commencer (' + T.lastPlan.length + ' positions)' : 'Commencer') + ' ▸</button></div>';
+    h += '<details class="method"' + (T.group !== 'all' ? ' open' : '') + '><summary>Travailler un seul thème</summary><div class="row" style="margin-top:8px" role="group" aria-label="Thème">' + TRAIN_GROUPS.map(([id, lbl, fn]) => '<button class="cad" data-tgroup="' + id + '" aria-pressed="' + (T.group === id) + '"' + (id === 'all' || inGrp(fn, 1).length ? '' : ' disabled') + '>' + (id === 'all' ? 'Thèmes mélangés' : lbl) + '</button>').join('') + '</div></details>';
+  }
+  h += '</div>' + errorTypesHtml(D.types);
   const mine = myPositions(games), nOut = mine.filter(x => isOut(x.st)).length, nIn = mine.length - nOut;
   if (mine.length) h += '<div class="box"><h2>Mes positions</h2><div class="row" role="group" aria-label="Positions"><button class="cad" data-mypos="in" aria-pressed="' + (T.myMode !== 'out') + '">Travaillées<span>' + nIn + '</span></button><button class="cad" data-mypos="out" aria-pressed="' + (T.myMode === 'out') + '">Retirées<span>' + nOut + '</span></button></div>' + myPosHtml(mine, T.myMode === 'out' ? 'out' : 'in') + '<p class="small mute">Taux d\'erreur : part des essais qui n\'ont pas été réussis du premier coup (aide, mauvais coup ou solution). Une position retirée ne revient plus dans les séries.</p></div>';
   const drills = openingDrills(games).slice(0, 6);
   if (drills.length) h += '<div class="box"><h2>Ouvertures : les positions où tu te trompes souvent</h2><p class="small mute">Même position, même camp, et une imprécision ou une erreur dans au moins 2 parties.</p><div class="drills">' + drills.map(d => drillHtml(d, true)).join('') + '</div>' + (drills.length > 1 ? '<div><button class="btn sm" data-tr="drills">S\'entraîner sur ces ' + drills.length + ' positions</button></div>' : '') + '</div>';
-  h += '<p class="note">Comment c\'est vérifié : la position et la bonne suite viennent de l\'analyse Stockfish de ta partie. Si tu joues un autre coup, Stockfish l\'évalue : il est accepté s\'il est presque aussi bon que la solution (quelques % de chances de gain d\'écart au plus). Les explications sont déduites de la suite de Stockfish et vérifiées sur l\'échiquier.</p>';
+  h += '<p class="note">Comment c\'est vérifié : la position et la bonne suite viennent de l\'analyse Stockfish de ta partie. Les positions nouvelles viennent de la base d\'exercices de Lichess, et Stockfish a confirmé leur solution. Si tu joues un autre coup, Stockfish l\'évalue : il est accepté s\'il est presque aussi bon que la solution (quelques % de chances de gain d\'écart au plus). Les explications sont déduites de la suite de Stockfish et vérifiées sur l\'échiquier.</p>';
   el.innerHTML = h;
-  T.lastDrills = drills; T.lastPool = P;
+  T.lastDrills = drills;
 }
 function posItem(g, k) {
   const f = getFacts(g);
@@ -3228,7 +3324,7 @@ function myPositions(games) {
 function stStatus(st) {
   if (isOut(st)) return ['Retirée', 'mute'];
   if (!tried(st)) return ['Pas encore travaillée', 'mute'];
-  if (st[0] >= 3) return ['Maîtrisée', 'okc'];
+  if (isDone(st)) return ['Sortie du paquet', 'okc'];
   if (st[1] <= Date.now()) return ['À revoir aujourd\'hui', 'warnc'];
   return ['À revoir le ' + new Date(st[1]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }), ''];
 }
@@ -3276,13 +3372,13 @@ document.addEventListener('click', ev => {
   if (!a) return;
   if (a === 'quiz') { const C = T.cur; if (C && !C.quiz) { C.quiz = { pick: +t.dataset.q }; renderTrain(); } return; }
   if (a === 'start' || a === 'drills') T.session = null;
-  if (a === 'start') { const grp = TRAIN_GROUPS.find(x => x[0] === T.group) || TRAIN_GROUPS[0]; T.done = false; startSeries(buildSeries((T.lastPool || trainPool(scopeGames().games)).filter(grp[2]), 10)); }
+  if (a === 'start') { T.done = false; if (T.group === 'all') T.nextSession = { id: Date.now(), title: T.planTitle || '', saved: false }; startSeries(T.lastPlan || []); }
   else if (a === 'drills') { T.done = false; startSeries((T.lastDrills || []).map(drillItem)); }
   else if (a === 'hint') trainHint();
   else if (a === 'solution') trainSolution();
   else if (a === 'retry') trainRetry();
   else if (a === 'replay') trainReplay();
-  else if (a === 'exclude') { const C = T.cur; if (C) { setTrPos(C.x.gid, C.k, st => { st[8] = 1; return st; }); if (T.series) T.series = T.series.filter((y, i) => i <= T.i || !(y.gid === C.x.gid && y.k === C.k)); renderTrain(); } }
+  else if (a === 'exclude') { const C = T.cur; if (C) { if (C.x.neuf) excludeNeuf(C.x.neuf); else setTrPos(C.x.gid, C.k, st => { st[8] = 1; return st; }); if (T.series) T.series = T.series.filter((y, i) => i <= T.i || !(y.gid === C.x.gid && y.k === C.k)); renderTrain(); } }
   else if (a === 'skip' || a === 'next') nextPuzzle();
   else if (a === 'quit') { T.cur = null; T.series = null; T.done = T.results.length > 0; renderTrain(); }
 });
@@ -3554,38 +3650,30 @@ function mixThemes(list) {
   }
   return out;
 }
-function seancePlan(rep, P, mode) {
-  const tr = rep.habits.filter(h => h.train && TRAIN_GROUPS.some(x => x[0] === h.train));
-  const grp = h => TRAIN_GROUPS.find(x => x[0] === h.train);
-  if (mode === 'vary') {
-    // Un thème différent chaque jour (parmi ceux qui ont des positions), plus 2 à revoir et 2 sur la priorité n°1.
-    const av = VARY_THEMES.filter(id => P.some(TRAIN_GROUPS.find(x => x[0] === id)[2]));
-    const theme = av.length ? av[dayNum() % av.length] : null;
-    const tg = theme && TRAIN_GROUPS.find(x => x[0] === theme);
-    const used = new Set(), out = [], parts = [], key = x => x.gid + '|' + x.k;
-    const take = (list, n, label) => { let c = 0; for (const x of buildSeries(list.filter(x => !used.has(key(x))), n)) { used.add(key(x)); out.push(x); c++; } if (c) parts.push([c, label]); };
-    if (tg) take(P.filter(tg[2]), 4, tg[1] + ' (thème du jour)');
-    take(P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= Date.now()), 2, 'positions ratées à revoir');
-    if (tr[0]) take(P.filter(grp(tr[0])[2]), 2, grp(tr[0])[1] + ' (priorité n°1)');
-    if (out.length < 10) take(P, 10 - out.length, 'autres positions de tes parties');
-    return { list: mixThemes(out), parts, h1: tr[0] || null, theme: tg ? tg[1] : null };
-  }
-  const h1 = tr[0] || null, h2 = tr.find(h => h1 && h.train !== h1.train) || null;
-  const used = new Set(), out = [], parts = [];
-  const key = x => x.gid + '|' + x.k;
-  const take = (list, n, label) => {
+// Séance du jour : ce qui reste des 10 positions. Révisions d'abord (4 au plus s'il y a mieux à faire), positions nouvelles,
+// type d'erreur en cours (ou thème du jour en mode « Varier »), puis le reste du paquet.
+function seancePlan(games, mode, deck) {
+  const D = deck || deckOf(games), today = doneToday(), n = Math.max(0, DAILY - today.n);
+  const av = FAMS.filter(f => f[4] && D.list.some(x => x.fam === f[0]));
+  const F = mode === 'vary' && av.length ? av[dayNum() % av.length] : D.types.focus || av[0] || null;
+  const out = [], parts = [], used = new Set();
+  const take = (list, max, label) => {
     let c = 0;
-    for (const x of buildSeries(list.filter(x => !used.has(key(x))), n)) { used.add(key(x)); out.push(x); c++; }
-    if (c) parts.push([c, label]);
+    for (const x of list) { if (c >= max || out.length >= n) break; const key = x.gid + '|' + x.k; if (used.has(key)) continue; used.add(key); out.push(x); c++; }
+    if (!c) return;
+    const p = parts.find(y => y[1] === label); if (p) p[0] += c; else parts.push([c, label]);
   };
-  const now = Date.now();
-  if (h1) take(P.filter(grp(h1)[2]), 5, grp(h1)[1] + ' (priorité n°1)');
-  take(P.filter(x => tried(x.st) && x.st[0] > 0 && x.st[1] <= now), 2, 'positions ratées à revoir');
-  if (h2) take(P.filter(grp(h2)[2]), 2, grp(h2)[1] + ' (priorité n°2)');
-  if (out.length < 10) take(P, 10 - out.length, 'autres positions de tes parties');
-  const all = h1 ? P.filter(grp(h1)[2]) : [];
-  return { list: mixThemes(out), parts, h1, h2, mastery: h1 ? { n: all.length, ok: all.filter(x => tried(x.st) && x.st[0] >= 3).length, name: grp(h1)[1] } : null };
+  const due = [...D.list.filter(x => isDue(x.st)), ...NEUF.due()].sort((a, b) => a.st[1] - b.st[1]), fresh = D.list.filter(x => !tried(x.st));
+  take(due, 4, 'déjà ratées');
+  if (F) take(NEUF.pick(F[4], NEW_A_DAY - today.neuf), NEW_A_DAY, 'jamais jouées');
+  if (F) take(fresh.filter(x => x.fam === F[0]), 2, 'tirées de tes parties');
+  if (F) take(fresh.filter(x => x.fam !== F[0]), 4, 'tirées de tes parties');
+  take(fresh, n, 'tirées de tes parties');
+  take(due, n, 'déjà ratées');
+  T.planTitle = F ? F[1] : '';
+  return { list: mixThemes(out), parts, fam: F, theme: mode === 'vary' && F ? F[1] : null, types: D.types, today: today.n };
 }
+const planText = S => 'Au programme : ' + S.parts.map(p => p[0] + ' ' + p[1]).join(', ') + '. Les thèmes sont mélangés et ne sont pas annoncés : comme en partie, c\'est à toi de repérer le danger ou l\'occasion.';
 // Objectif de temps en 10 min : finir avec moins de 3 min à la pendule (prendre le temps de vérifier les menaces).
 function timeGoal(games) {
   const L = [];
@@ -3659,7 +3747,7 @@ function iaDebriefPrompt(results, sess) {
   const L = ['Thème principal de la séance : ' + (sess.title || 'positions variées'),
     'Résultat : ' + results.length + ' positions, ' + c.clean + ' trouvées du premier coup, ' + c.helped + ' avec un indice ou un 2e essai, ' + c.fail + ' ratées.'];
   for (const [k, v] of Object.entries(by)) L.push(k + ' : ' + v.clean + ' du premier coup, ' + v.helped + ' avec aide, ' + v.fail + ' ratées');
-  return 'Fiche de faits (résultats d\'une séance d\'exercices tirés de ses propres parties) :\n' + L.join('\n') + '\n\nFais le débrief de la séance en 3 à 5 phrases : ce qui est acquis, ce qui coince encore et ce que ça veut dire pour ses parties, puis une consigne pour sa prochaine partie. Ne cite aucun coup.';
+  return 'Fiche de faits (résultats d\'une séance d\'exercices) :\n' + L.join('\n') + '\n\nFais le débrief de la séance en 3 à 5 phrases : ce qui est acquis, ce qui coince encore et ce que ça veut dire pour ses parties, puis une consigne pour sa prochaine partie. Ne cite aucun coup.';
 }
 function renderToday() {
   const el = $('v-today'); if (!el) return;
@@ -3669,9 +3757,11 @@ function renderToday() {
   if (!games.some(g => g.an && g.me)) { el.innerHTML = '<div class="hhead"><h1>Ta séance du jour</h1><p>Importe et analyse quelques parties : l\'appli te dira ensuite sur quoi travailler, avec des exercices tirés de tes erreurs.</p></div><div class="row"><button class="btn pri" data-act="goImport">Importer des parties</button></div>'; return; }
   const rep = buildReport(games, getFacts);
   const mode = seanceMode();
-  const S = seancePlan(rep, trainPool(games), mode);
-  const h1 = rep.habits[0] || null;
-  const goal = weekGoal(games, S.h1 || h1);
+  const S = seancePlan(games, mode);
+  // La priorité affichée est l'habitude liée au type de gaffe en cours, pour que titre, objectif et séance parlent de la même chose.
+  const fo = S.types.focus, h1 = (fo && rep.habits.find(x => x.id === fo[3])) || rep.habits[0] || null;
+  S.h1 = h1;
+  const goal = weekGoal(games, h1);
   T.plan = S; widgetSoon();
   const modeBar = '<div class="row" role="group" aria-label="Mode de la séance"><button class="cad" data-smode="deep" aria-pressed="' + (mode === 'deep') + '">Approfondir mon point faible</button><button class="cad" data-smode="vary" aria-pressed="' + (mode === 'vary') + '">Varier chaque jour</button></div>';
   let h = modeBar + '<div class="hhead"><span class="small mute" style="font-weight:700;letter-spacing:.06em">TA SÉANCE DU JOUR · ' + (mode === 'vary' && S.theme ? 'THÈME DU JOUR' : 'PRIORITÉ N°1') + '</span><h1>' + (mode === 'vary' && S.theme ? esc(S.theme) : h1 ? esc(h1.title) : 'Rien d\'alarmant : on entretient') + '</h1>' + (h1 ? '<p>' + (mode === 'vary' ? 'Ta priorité n°1 reste au programme : ' + esc(h1.title.charAt(0).toLowerCase() + h1.title.slice(1)) + '.' : esc(h1.stat) + (h1.trend && TREND_TXT[h1.trend] ? ' · ' + esc(TREND_TXT[h1.trend]) : '')) + '</p>' : '') + '</div>';
@@ -3689,7 +3779,7 @@ function renderToday() {
   h += '<div class="box"><h2>Objectif de la semaine</h2>';
   if (goal) {
     const ok = goal.n >= 3 && goal.now <= goal.target;
-    const gh = S.h1 || h1;
+    const gh = h1;
     h += '<h3 style="font-size:18px">Moins d\'erreurs sur ta priorité n°1</h3><p class="small mute" style="margin:0">' + esc(gh.title) + '</p>';
     h += '<p style="margin:0">Pas plus de <b>' + fmt1(goal.target) + ' erreur</b> de ce type par partie, en moyenne <span class="mute">(avant : ' + fmt1(goal.before) + ' par partie)</span>.</p>';
     h += '<p class="small" style="margin:0">' + (!goal.n ? 'Pas encore de partie analysée ces 7 derniers jours.' : 'Ces 7 derniers jours : <b>' + fmt1(goal.now) + '</b> erreur par partie en moyenne, sur ' + goal.n + ' ' + pl(goal.n, 'partie') + '. ' + (goal.n < 3 ? 'Joue au moins 3 parties pour que ce soit mesurable.' : ok ? '✓ Objectif atteint, continue comme ça.' : 'Pas encore : la séance du jour est faite pour ça.')) + '</p>';
@@ -3699,16 +3789,11 @@ function renderToday() {
   h += '<p class="small" style="margin:0">' + (tg ? 'Tes ' + tg.n + ' dernières parties en 10 min : il te restait en moyenne <b>' + fmtMin(tg.avg) + '</b> à la fin' + (tg.lossAvg != null ? ', et <b>' + fmtMin(tg.lossAvg) + '</b> dans tes ' + tg.nLoss + ' ' + pl(tg.nLoss, 'défaite') : '') + '. ' + (tg.ok ? '✓ Objectif atteint sur tes 5 dernières.' : 'Le temps qui reste à la fin, c\'est du temps de vérification non utilisé.') : 'Il faut au moins 3 parties de 10 min avec la pendule enregistrée.') + '</p>';
   h += '</div></div>';
   // Séance
-  const done = lsGet(SEANCE_KEY);
-  const doneToday = done && done.date === todayStr();
-  h += '<div class="box"><h2>Ta séance : ' + S.list.length + ' ' + pl(S.list.length, 'position') + ' tirée' + (S.list.length > 1 ? 's' : '') + ' de tes parties</h2>';
-  if (S.list.length) {
-    h += '<p style="margin:0">Les thèmes sont mélangés et ne sont pas annoncés : comme en partie, c\'est à toi de repérer le danger ou l\'occasion. Au programme : surtout ' + (mode === 'vary' && S.theme ? 'le thème du jour' : 'ta priorité n°1') + ', des positions ratées à revoir et d\'autres thèmes.</p>';
-    if (doneToday) h += '<p class="small" style="margin:0;color:var(--best)">✓ Séance faite aujourd\'hui : ' + done.clean + ' sur ' + done.n + ' du premier coup. Tu peux en refaire une : les positions changent.</p>';
-    h += '<div class="row"><button class="btn pri" data-act="seance">' + (doneToday ? 'Refaire une séance' : 'Commencer la séance') + ' ▸</button><span class="small mute">Environ ' + Math.max(5, Math.round(S.list.length * 1.5)) + ' minutes.</span></div>';
-  } else h += '<p class="mute" style="margin:0">Pas encore d\'exercice : il faut des erreurs analysées dans tes parties.</p>';
-  if (S.mastery && S.mastery.n && mode === 'deep') h += '<p class="small mute" style="margin:0">' + esc(S.mastery.name) + ' : ' + S.mastery.ok + ' ' + pl(S.mastery.ok, 'position maîtrisée', 'positions maîtrisées') + ' sur ' + S.mastery.n + ' (réussie 3 fois, à quelques jours d\'écart).</p>';
-  h += '</div>';
+  const n = S.list.length;
+  h += '<div class="box"><h2>' + (n ? (S.today ? 'Il te reste ' : 'Ta séance : ') + n + ' ' + pl(n, 'position') : S.today ? '✓ Tes positions du jour sont faites' : 'Ta séance') + '</h2>';
+  if (n) h += '<p style="margin:0">' + esc(planText(S)) + '</p><div class="row"><button class="btn pri" data-act="seance">' + (S.today ? 'Continuer' : 'Commencer la séance') + ' ▸</button><span class="small mute">Environ ' + Math.max(2, Math.round(n * 1.5)) + ' minutes. 10 positions par jour au plus.</span></div>';
+  else h += '<p style="margin:0">' + (S.today ? S.today + ' ' + pl(S.today, 'position travaillée', 'positions travaillées') + ' aujourd\'hui. Le reste du temps, joue une partie assez longue pour réfléchir, puis revois-la.' : 'Pas encore d\'exercice : il faut des erreurs analysées dans tes parties.') + '</p>';
+  h += '</div>' + errorTypesHtml(S.types);
   { const dw = repDue('w'), db = repDue('b'), nd = dw.due.length + db.due.length; h += '<div class="box"><h2>Ouvertures</h2><p style="margin:0">' + (nd ? nd + ' ligne' + (nd > 1 ? 's' : '') + ' de ton répertoire à revoir (' + dw.due.length + ' avec les blancs, ' + db.due.length + ' avec les noirs).' : 'Rien à revoir aujourd\'hui. Tu peux apprendre une nouvelle ligne.') + ' Environ 5 minutes.</p><div class="row"><button class="btn" data-view="open">Ouvrir mes ouvertures</button></div></div>'; }
   h += '<div class="box"><h2>Défi du jour, dans tes parties</h2><p style="margin:0">' + esc(defiDuJour(S, mode)) + '</p></div>';
   h += '<div class="row"><button class="btn sm" data-view="habits">Voir toutes mes habitudes</button><button class="btn sm" data-view="train">Choisir un autre thème</button></div>';
@@ -3897,7 +3982,7 @@ const cloudSigOf = (L, del) => cyrb53(L.sort().join('\n') + '\n#' + Object.keys(
 const cloudDel = part => Object.fromEntries(Object.entries(CL.meta.del).filter(([id]) => partOf(id) === part));
 function cloudDeleted(id) { CL.meta.del[id] = Date.now(); kvSet('cloud', CL.meta); }
 const sortObj = o => Object.fromEntries(Object.entries(o || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
-function cloudProg() { return { app: 'coach-echecs', v: 1, setAt: CL.meta.setAt || (state.settings.names.length ? 1 : 0), settings: sortObj(cleanSettings(state.settings)), rep: sortObj(repSt()), seance: lsGet(SEANCE_KEY) ? sortObj(lsGet(SEANCE_KEY)) : null }; }
+function cloudProg() { return { app: 'coach-echecs', v: 1, setAt: CL.meta.setAt || (state.settings.names.length ? 1 : 0), settings: sortObj(cleanSettings(state.settings)), rep: sortObj(repSt()), seance: lsGet(SEANCE_KEY) ? sortObj(lsGet(SEANCE_KEY)) : null, ...(lsGet(NEUF_KEY) ? { neuf: sortObj(neufSt()) } : {}) }; }
 function mergeProg(r) {
   let changed = false;
   const mine = cloudProg(), rAt = +r.setAt || 0, rs = sortObj(cleanSettings(r.settings));
@@ -3914,11 +3999,20 @@ function mergeProg(r) {
     if (!x || m.join() !== x.join()) { S[id] = m; rep = true; }
   }
   if (rep) lsSet(REP_KEY, S);
+  const N = neufSt();
+  let neuf = false;
+  for (const id in r.neuf || {}) {
+    const y = r.neuf[id];
+    if (!/^\w{5}$/.test(id) || !Array.isArray(y) || y.length !== 10 || !y.every(n => typeof n === 'number' && isFinite(n) && n >= 0)) continue;
+    const m = N[id] ? mergeSt(normSt(N[id]), y, 9) : y;
+    if (!N[id] || m.join() !== N[id].join()) { N[id] = m; neuf = true; }
+  }
+  if (neuf) lsSet(NEUF_KEY, N);
   const d = r.seance, l = mine.seance;
   const okD = d && /^\d{4}-\d\d-\d\d$/.test(d.date) && ['n', 'clean', 'helped', 'fail'].every(k => typeof d[k] === 'number');
   const sea = okD && (!l || d.date > l.date || (d.date === l.date && JSON.stringify(sortObj(d)) > JSON.stringify(l)));
   if (sea) lsSet(SEANCE_KEY, { date: d.date, n: d.n, clean: d.clean, helped: d.helped, fail: d.fail });
-  return changed || rep || sea;
+  return changed || rep || neuf || sea;
 }
 // Renvoie { changed, sig } : sig décrit le contenu distant tel qu'il a été lu.
 function mergePart(part, d) {
@@ -4110,7 +4204,7 @@ async function widgetPush() {
   try {
     const d = lsGet(SEANCE_KEY), day = todayStr();
     if (!widPos || widPos.day !== day) {
-      const L = trainPool([...state.games.values()].filter(g => g.me && g.an && !isBot(g))).filter(x => x.theme !== 'pos' && !(tried(x.st) && x.st[0] >= 3)).sort((a, b) => b.w - a.w);
+      const L = deckOf([...state.games.values()].filter(g => g.me && g.an && !isBot(g))).list.filter(x => x.theme !== 'pos');
       const pos = [], seen = new Set();
       for (const x of L) {
         if (pos.length >= 60) break;
@@ -4532,7 +4626,7 @@ document.addEventListener('click', async ev => {
   const g = state.games.get(state.cur);
   if (a === 'ia') iaAsk(t.dataset.ia);
   else if (a === 'seance') startSeance();
-  else if (a === 'redoFails') { const L = (T.results || []).filter(r => r.res !== 'clean').map(r => ({ ...r.x, requeued: true })); if (L.length) { T.nextSession = T.session ? { ...T.session, id: Date.now(), saved: true } : null; T.done = false; startSeries(L); } }
+  else if (a === 'redoFails') { const L = (T.results || []).filter(r => r.res !== 'clean').map(r => ({ ...r.x })); if (L.length) { T.nextSession = T.session ? { ...T.session, id: Date.now(), saved: true } : null; T.done = false; startSeries(L); } }
   else if (a === 'iaTest') iaTest();
   else if (a === 'goImport') setView('import');
   else if (a === 'closeLink') { state.linkNote = ''; renderBanners(); }
