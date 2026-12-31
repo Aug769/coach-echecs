@@ -16,13 +16,12 @@ for n in re.findall(r'<node[^>]*>', open('shots/ui.xml', encoding='utf8').read()
 PY
 }
 adb logcat -c
-if [ -f out/ancienne.apk ]; then # la version 1.1 doit reprendre toute seule le site en ligne, puis accepter la nouvelle par-dessus
+if [ -f out/ancienne.apk ]; then # une appli aux anciennes pages doit reprendre toute seule celles du site en ligne
   adb install -r out/ancienne.apk
   adb shell am start -W -n $P/.MainActivity
-  wait_for "version 1.1 ouverte, ancien design" "Aujourd.hui" || { echo "::warning::Journal : $(adb logcat -d | grep -E "$P|WebView|lowmemory" | grep -E "ActivityManager|ActivityTaskManager|WindowManager|am_|Killing|died|ANR|Force" | grep -v "avc:" | tail -25 | cut -c1-220 | tr '\n' '~' | cut -c1-3800)"; adb shell am start -W -n $P/.MainActivity; wait_for "version 1.1 ouverte au 2e essai" "Aujourd.hui|S.entraîner"; }
-  sleep 25
-  adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
-  wait_for "mise à jour automatique depuis le vrai site" "S.entraîner"; snap 0-maj
+  wait_for "mise à jour automatique depuis le vrai site, sans rien toucher" "S.entraîner"; snap 0-maj
+  echo "::notice::Mise à jour : $(adb logcat -d -s CoachMaj:I | grep -oE 'CoachMaj.*' | tr '\n' '~')"
+  adb shell am force-stop $P
 fi
 adb shell cmd connectivity airplane-mode enable
 adb install -r ${APK:-out/app-debug.apk} && echo "::notice::OK installation par-dessus" || { echo "::error::ÉCHEC installation par-dessus"; KO=1; }

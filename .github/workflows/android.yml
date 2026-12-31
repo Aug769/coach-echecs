@@ -19,8 +19,8 @@ jobs:
       - run: |
           mkdir out && cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/release/app-release-unsigned.apk out/
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); cp $BT/lib/apksigner.jar out/; $BT/aapt2 dump badging out/app-release-unsigned.apk | tee out/badging.txt
-      - name: Version 1.1, pour tester la mise à jour
-        run: git worktree add ../v11 48df4db && cd ../v11/android && gradle --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/out/ancienne.apk
+      - name: Même appli avec les pages du 24 décembre, pour tester la mise à jour depuis le site
+        run: git checkout b3ee48d -- index.html openings.json && cd android && gradle --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../out/ancienne.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out }
   emulator:

@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -43,7 +44,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> chooser;
     private String toSave;
-    private File version;
+    private volatile File version;
+    private boolean touched;
     private long left, checked;
 
     @Override protected void onCreate(Bundle b) {
@@ -113,7 +115,7 @@ public class MainActivity extends Activity {
         if (i.getData() != null) web.loadUrl(target(i)); // un simple # ne recharge pas la page : le coach suit hashchange
     }
 
-    /** Cherche une mise à jour au plus une fois par heure. Elle sert à l'ouverture suivante, ou au retour après 10 minutes d'absence. */
+    /** Cherche une mise à jour au plus une fois par heure. Elle s'affiche aussitôt si l'écran n'a pas été touché, sinon à l'ouverture suivante ou au retour après 10 minutes. */
     @Override protected void onStart() {
         super.onStart();
         long t = SystemClock.elapsedRealtime();
@@ -121,8 +123,17 @@ public class MainActivity extends Activity {
         if (left > 0 && t - left > 600000 && ready != null && !ready.equals(version)) { recreate(); return; }
         if (checked > 0 && t - checked < 3600000) return;
         checked = t;
-        new Thread(() -> Maj.check(getApplicationContext(), URL, version)).start();
+        new Thread(() -> { if (Maj.check(getApplicationContext(), URL, version)) runOnUiThread(this::updated); }).start();
     }
+
+    private void updated() {
+        if (isFinishing() || isDestroyed()) return;
+        if (touched || getIntent().getData() != null) { toast("Nouvelle version du coach prête : elle s'affichera à la prochaine ouverture"); return; }
+        version = Maj.active(this);
+        web.reload();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent e) { touched = true; return super.dispatchTouchEvent(e); }
 
     @Override protected void onStop() { super.onStop(); left = SystemClock.elapsedRealtime(); }
 

@@ -2,6 +2,7 @@ package io.github.aug769.coach;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -23,6 +24,7 @@ import java.util.Map;
 final class Maj {
     static final String[] FILES = {"index.html", "chess.js", "qrcode.js", "openings.json"};
     private static final int MAX = 8 << 20;
+    private static final Object NETWORK = new Object(); // séparé de active(), appelé par le fil principal : le réseau ne doit jamais figer l'écran
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("maj", 0); }
 
@@ -48,7 +50,12 @@ final class Maj {
     }
 
     /** Cherche une version plus récente. À appeler hors du fil principal. Renvoie true si une nouvelle version est prête. */
-    static synchronized boolean check(Context c, String base, File inUse) {
+    static boolean check(Context c, String base, File inUse) {
+        synchronized (NETWORK) { return download(c, base, inUse); }
+    }
+
+    private static boolean download(Context c, String base, File inUse) {
+        long t0 = System.currentTimeMillis();
         File now = active(c), root = new File(c.getFilesDir(), "maj");
         SharedPreferences p = prefs(c);
         Map<String, byte[]> fresh = new HashMap<>();
@@ -64,6 +71,7 @@ final class Maj {
                     String tag = p.getString("tag " + name, null);
                     if (tag != null) h.setRequestProperty("If-None-Match", tag);
                     int code = h.getResponseCode();
+                    Log.i("CoachMaj", name + " " + code + " après " + (System.currentTimeMillis() - t0) + " ms");
                     if (code == 304) continue;
                     if (code != 200) return false;
                     byte[] b = read(h.getInputStream());
@@ -80,10 +88,11 @@ final class Maj {
                 Files.write(new File(next, name).toPath(), b != null ? b : read(open(c, now, name)));
             }
             e.putString("dir", next.getName()).commit();
+            Log.i("CoachMaj", "prête après " + (System.currentTimeMillis() - t0) + " ms");
             File[] old = root.listFiles();
             if (old != null) for (File d : old) if (!d.equals(next) && !d.equals(inUse)) { for (String name : FILES) new File(d, name).delete(); d.delete(); }
             return true;
-        } catch (IOException x) { return false; }
+        } catch (IOException x) { Log.i("CoachMaj", "abandon après " + (System.currentTimeMillis() - t0) + " ms : " + x); return false; }
     }
 
     /** Une page coupée en route ne doit jamais remplacer une version qui marche. */
