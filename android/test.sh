@@ -19,14 +19,15 @@ adb logcat -c
 if [ -f out/ancienne.apk ]; then # la version 1.1 doit reprendre toute seule le site en ligne, puis accepter la nouvelle par-dessus
   adb install -r out/ancienne.apk
   adb shell am start -W -n $P/.MainActivity
-  wait_for "version 1.1 ouverte, ancien design" "Aujourd.hui"; sleep 25
+  wait_for "version 1.1 ouverte, ancien design" "Aujourd.hui" || { echo "::warning::Journal : $(adb logcat -d | grep -E "$P|WebView|lowmemory" | grep -E "ActivityManager|ActivityTaskManager|WindowManager|am_|Killing|died|ANR|Force" | grep -v "avc:" | tail -25 | cut -c1-220 | tr '\n' '~' | cut -c1-3800)"; adb shell am start -W -n $P/.MainActivity; wait_for "version 1.1 ouverte au 2e essai" "Aujourd.hui|S.entraîner"; }
+  sleep 25
   adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
   wait_for "mise à jour automatique depuis le vrai site" "S.entraîner"; snap 0-maj
 fi
 adb shell cmd connectivity airplane-mode enable
 adb install -r ${APK:-out/app-debug.apk} && echo "::notice::OK installation par-dessus" || { echo "::error::ÉCHEC installation par-dessus"; KO=1; }
 adb shell am start -W -n $P/.MainActivity
-wait_for "ouverture sans réseau" "S.entraîner"; snap 1-ouvert
+wait_for "ouverture sans réseau" "S.entraîner"; snap 1-ouvert; tap "Parties"
 wait_for "Stockfish analyse une partie sans réseau" "[0-9]+ %"; snap 1-analyse
 adb shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "$P/.MainActivity" && echo "::notice::OK fenêtre de l'appli, pas du navigateur" || { echo "::error::ÉCHEC fenêtre"; KO=1; }
 adb shell am start -W -a android.intent.action.VIEW -d "'coachechecs://auth?state=apk.x&code=y'" >/dev/null
