@@ -15,11 +15,18 @@ for n in re.findall(r'<node[^>]*>', open('shots/ui.xml', encoding='utf8').read()
         a = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())); print((a[0]+a[2])//2, (a[1]+a[3])//2); break
 PY
 }
-adb shell cmd connectivity airplane-mode enable
 adb logcat -c
-adb install -r ${APK:-out/app-debug.apk}
+if [ -f out/ancienne.apk ]; then # la version 1.1 doit reprendre toute seule le site en ligne, puis accepter la nouvelle par-dessus
+  adb install -r out/ancienne.apk
+  adb shell am start -W -n $P/.MainActivity
+  wait_for "version 1.1 ouverte, ancien design" "Aujourd.hui"; sleep 25
+  adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
+  wait_for "mise à jour automatique depuis le vrai site" "S.entraîner"; snap 0-maj
+fi
+adb shell cmd connectivity airplane-mode enable
+adb install -r ${APK:-out/app-debug.apk} && echo "::notice::OK installation par-dessus" || { echo "::error::ÉCHEC installation par-dessus"; KO=1; }
 adb shell am start -W -n $P/.MainActivity
-wait_for "ouverture sans réseau" "Aujourd.hui"; snap 1-ouvert
+wait_for "ouverture sans réseau" "S.entraîner"; snap 1-ouvert
 wait_for "Stockfish analyse une partie sans réseau" "[0-9]+ %"; snap 1-analyse
 adb shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "$P/.MainActivity" && echo "::notice::OK fenêtre de l'appli, pas du navigateur" || { echo "::error::ÉCHEC fenêtre"; KO=1; }
 adb shell am start -W -a android.intent.action.VIEW -d "'coachechecs://auth?state=apk.x&code=y'" >/dev/null
@@ -29,7 +36,7 @@ adb shell am start -n $P/.AddWidget; sleep 4; snap 3-ajout
 tap 'Add to home|Add automatically|Ajouter|Add'; sleep 4; adb shell input keyevent HOME; sleep 2
 wait_for "widget sur l'écran d'accueil" "trouve le coup"; snap 4-widget
 tap 'trouve le coup'
-wait_for "le widget ouvre le coach" "Aujourd.hui"; snap 5-coach
+wait_for "le widget ouvre le coach" "S.entraîner|Parties"; snap 5-coach
 adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(rror|ERR)" | tail -40 | tee shots/log.txt
 if grep -q "FATAL EXCEPTION" shots/log.txt && adb logcat -d | grep -A2 "FATAL EXCEPTION" | grep -q "$P"; then echo "::error::ÉCHEC plantage"; KO=1; else echo "::notice::OK aucun plantage"; fi
 exit $KO
