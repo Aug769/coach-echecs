@@ -16,6 +16,7 @@ for n in re.findall(r'<node[^>]*>', open('shots/ui.xml', encoding='utf8').read()
 PY
 }
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1 # l'accueil de l'émulateur plante parfois et masque l'écran ; les plantages de l'appli sont lus dans le journal
 if [ -f out/ancienne.apk ]; then # une appli aux anciennes pages doit reprendre toute seule celles du site en ligne
   sleep 30 # un émulateur tout juste démarré remet parfois l'accueil devant l'appli
   adb install -r out/ancienne.apk
@@ -42,5 +43,5 @@ wait_for "widget sur l'écran d'accueil" "trouve le coup"; snap 4-widget
 tap 'trouve le coup'
 wait_for "le widget ouvre le coach" "S.entraîner|Parties"; snap 5-coach
 adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(rror|ERR)" | tail -40 | tee shots/log.txt
-if grep -q "FATAL EXCEPTION" shots/log.txt && adb logcat -d | grep -A2 "FATAL EXCEPTION" | grep -q "$P"; then echo "::error::ÉCHEC plantage"; KO=1; else echo "::notice::OK aucun plantage"; fi
+if adb logcat -d | grep -A2 "FATAL EXCEPTION" | grep -q "$P" || adb logcat -d | grep -q "ANR in $P"; then echo "::error::ÉCHEC plantage"; KO=1; else echo "::notice::OK aucun plantage"; fi
 exit $KO
