@@ -23,6 +23,7 @@ import java.util.Map;
  */
 final class Maj {
     static final String[] FILES = {"index.html", "chess.js", "qrcode.js", "openings.json"};
+    static final int FAILED = -1, SAME = 0, READY = 1;
     private static final int MAX = 8 << 20;
     private static final Object NETWORK = new Object(); // séparé de active(), appelé par le fil principal : le réseau ne doit jamais figer l'écran
 
@@ -49,12 +50,12 @@ final class Maj {
         return c.getAssets().open("site/" + name);
     }
 
-    /** Cherche une version plus récente. À appeler hors du fil principal. Renvoie true si une nouvelle version est prête. */
-    static boolean check(Context c, String base, File inUse) {
+    /** Cherche une version plus récente. À appeler hors du fil principal. Renvoie READY, SAME ou FAILED (réseau absent ou réponse incomplète). */
+    static int check(Context c, String base, File inUse) {
         synchronized (NETWORK) { return download(c, base, inUse); }
     }
 
-    private static boolean download(Context c, String base, File inUse) {
+    private static int download(Context c, String base, File inUse) {
         long t0 = System.currentTimeMillis();
         File now = active(c), root = new File(c.getFilesDir(), "maj");
         SharedPreferences p = prefs(c);
@@ -73,16 +74,16 @@ final class Maj {
                     int code = h.getResponseCode();
                     Log.i("CoachMaj", name + " " + code + " après " + (System.currentTimeMillis() - t0) + " ms");
                     if (code == 304) continue;
-                    if (code != 200) return false;
+                    if (code != 200) return FAILED;
                     byte[] b = read(h.getInputStream());
-                    if (!complete(name, b)) return false;
+                    if (!complete(name, b)) return FAILED;
                     e.putString("tag " + name, h.getHeaderField("ETag"));
                     if (!Arrays.equals(b, read(open(c, now, name)))) fresh.put(name, b);
                 } finally { h.disconnect(); }
             }
-            if (fresh.isEmpty()) { e.apply(); return false; }
+            if (fresh.isEmpty()) { e.apply(); return SAME; }
             File next = new File(root, String.valueOf(System.currentTimeMillis()));
-            if (!next.mkdirs()) return false;
+            if (!next.mkdirs()) return FAILED;
             for (String name : FILES) {
                 byte[] b = fresh.get(name);
                 Files.write(new File(next, name).toPath(), b != null ? b : read(open(c, now, name)));
@@ -91,8 +92,8 @@ final class Maj {
             Log.i("CoachMaj", "prête après " + (System.currentTimeMillis() - t0) + " ms");
             File[] old = root.listFiles();
             if (old != null) for (File d : old) if (!d.equals(next) && !d.equals(inUse)) { for (String name : FILES) new File(d, name).delete(); d.delete(); }
-            return true;
-        } catch (IOException x) { Log.i("CoachMaj", "abandon après " + (System.currentTimeMillis() - t0) + " ms : " + x); return false; }
+            return READY;
+        } catch (IOException x) { Log.i("CoachMaj", "abandon après " + (System.currentTimeMillis() - t0) + " ms : " + x); return FAILED; }
     }
 
     /** Une page coupée en route ne doit jamais remplacer une version qui marche. */

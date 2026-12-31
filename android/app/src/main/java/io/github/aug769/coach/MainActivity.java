@@ -123,11 +123,23 @@ public class MainActivity extends Activity {
         if (left > 0 && t - left > 600000 && ready != null && !ready.equals(version)) { recreate(); return; }
         if (checked > 0 && t - checked < 3600000) return;
         checked = t;
-        new Thread(() -> { if (Maj.check(getApplicationContext(), URL, version)) runOnUiThread(this::updated); }).start();
+        look(0);
+    }
+
+    /** Le réseau n'est pas toujours là dès l'ouverture : nouvel essai après 5, 20 puis 60 secondes. */
+    private void look(int tries) {
+        new Thread(() -> {
+            int r = Maj.check(getApplicationContext(), URL, version);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (r == Maj.READY) updated();
+                else if (r == Maj.FAILED && tries < 3) web.postDelayed(() -> { if (!isDestroyed()) look(tries + 1); }, new long[] {5000, 20000, 60000}[tries]);
+                else if (r == Maj.FAILED) checked = 0; // réessaie au prochain retour dans l'appli
+            });
+        }).start();
     }
 
     private void updated() {
-        if (isFinishing() || isDestroyed()) return;
         if (touched || getIntent().getData() != null) { toast("Nouvelle version du coach prête : elle s'affichera à la prochaine ouverture"); return; }
         version = Maj.active(this);
         web.reload();

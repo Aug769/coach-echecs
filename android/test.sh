@@ -17,8 +17,12 @@ PY
 }
 adb logcat -c
 if [ -f out/ancienne.apk ]; then # une appli aux anciennes pages doit reprendre toute seule celles du site en ligne
+  sleep 30 # un émulateur tout juste démarré remet parfois l'accueil devant l'appli
   adb install -r out/ancienne.apk
+  adb shell cmd connectivity airplane-mode enable # réseau absent à l'ouverture, puis rétabli
   adb shell am start -W -n $P/.MainActivity
+  wait_for "anciennes pages sans réseau" "Aujourd.hui"
+  adb shell cmd connectivity airplane-mode disable
   wait_for "mise à jour automatique depuis le vrai site, sans rien toucher" "S.entraîner"; snap 0-maj
   echo "::notice::Mise à jour : $(adb logcat -d -s CoachMaj:I | grep -oE 'CoachMaj.*' | tr '\n' '~')"
   adb shell am force-stop $P
